@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claude-command-board"
+version = "0.1.0"
+description = "Local-first Claude project command center: aggregates Claude Code sessions/plans/tasks, Git repos, project Kanban CRUD, and optional WeChat group signals."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "cq-dong" }]
+dependencies = []
+
+[project.scripts]
+claude-board = "claude_command_board.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+claude_command_board = ["static/*"]

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Claude Command Board</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">CC</div>
+        <div>
+          <h1>Claude Command Board</h1>
+          <p class="subtitle" id="mode-subtitle">本地优先项目与 Agent 协同总控台</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <input id="search-input" class="input search" type="search" placeholder="搜索项目、标签、分支或任务..." />
+        <button id="btn-rescan" class="btn">重新扫描</button>
+        <button id="btn-new-project" class="btn btn-primary">+ 新建项目</button>
+      </div>
+    </header>
+
+    <section class="stats-grid" id="stats-grid"></section>
+
+    <nav class="tabs">
+      <button class="tab active" data-view="kanban">项目看板</button>
+      <button class="tab" data-view="list">项目清单</button>
+      <button class="tab" data-view="signals">微信信号收件箱 <span class="badge" id="badge-signals">0</span></button>
+      <button class="tab" data-view="plans">Claude 计划与任务 <span class="badge" id="badge-plans">0</span></button>
+    </nav>
+
+    <main id="view-container"></main>
+  </div>
+
+  <!-- Project Detail Drawer -->
+  <aside class="drawer hidden" id="project-drawer">
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <h2 id="drawer-title">项目详情</h2>
+        <button class="btn-icon" id="drawer-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </div>
+  </aside>
+
+  <!-- New Project Modal -->
+  <div class="modal hidden" id="project-modal">
+    <div class="modal-card">
+      <div class="drawer-head">
+        <h3>新建追踪项目</h3>
+        <button class="btn-icon" id="modal-close" aria-label="关闭">✕</button>
+      </div>
+      <form id="new-project-form" class="form-stack">
+        <label>项目名称 *<input name="name" class="input" required placeholder="例如：claude-command-board" /></label>
+        <label>本地仓库路径（可选）<input name="repo_path" class="input" placeholder="/path/to/repo" /></label>
+        <div class="form-row">
+          <label>状态
+            <select name="status" class="input">
+              <option value="active">进行中 (active)</option>
+              <option value="backlog">规划中 (backlog)</option>
+              <option value="blocked">阻塞中 (blocked)</option>
+              <option value="done">已完成 (done)</option>
+            </select>
+          </label>
+          <label>优先级
+            <select name="priority" class="input">
+              <option value="medium">中 (medium)</option>
+              <option value="high">高 (high)</option>
+              <option value="urgent">紧急 (urgent)</option>
+              <option value="low">低 (low)</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row">
+          <label>截止日期<input name="due_date" type="date" class="input" /></label>
+          <label>标签（逗号分隔）<input name="tags" class="input" placeholder="MCP, Agent, Demo" /></label>
+        </div>
+        <label>项目备注<textarea name="notes" class="input" rows="3" placeholder="当前目标、里程碑或阻塞原因"></textarea></label>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="modal-cancel">取消</button>
+          <button type="submit" class="btn btn-primary">创建项目</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

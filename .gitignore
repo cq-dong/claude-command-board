@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+board.db
+board.db-*
+*.sqlite
+*.sqlite3
+.DS_Store
+.claude-board/
