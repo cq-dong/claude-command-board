@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -252,6 +253,116 @@ class BoardApp:
         self.signals_bundle = scanners.load_wechat_signals(self.wechat_signals_path)
         return res
 
+    def _load_wechat_tracker(self):
+        kit_src = os.environ.get("WECHAT_SYNC_KIT_SRC")
+        if kit_src and Path(kit_src).is_dir() and kit_src not in sys.path:
+            sys.path.insert(0, kit_src)
+        from wechat_sync_kit import tracker as wx_tracker
+        return wx_tracker
+
+    def upsert_wechat_event(self, payload: dict[str, Any]) -> dict[str, Any]:
+        title = str(payload.get("title") or "").strip()
+        if not title:
+            raise ValueError("事件标题不能为空")
+        group_id = str(payload.get("group_id") or "").strip()
+        if not group_id:
+            raise ValueError("必须指定所属微信群 group_id")
+        event_id = str(payload.get("event_id") or "").strip() or f"ev_{int(time.time())}"
+        if self.demo:
+            ev = {
+                "event_id": event_id,
+                "group_id": group_id,
+                "group": str(payload.get("group") or group_id),
+                "project": str(payload.get("project") or "演示项目"),
+                "title": title,
+                "category": str(payload.get("category") or "进展追踪"),
+                "status": str(payload.get("status") or "action_needed"),
+                "priority": str(payload.get("priority") or "medium"),
+                "relevance": str(payload.get("relevance") or "高相关"),
+                "owner": str(payload.get("owner") or ""),
+                "due_text": str(payload.get("due_text") or ""),
+                "summary": str(payload.get("summary") or ""),
+                "next_action": str(payload.get("next_action") or ""),
+                "timeline": payload.get("timeline") or [],
+            }
+            self.signals_bundle.setdefault("events", []).insert(0, ev)
+            return {"ok": True, "event": ev}
+        root = self._wechat_root()
+        if not root:
+            raise ValueError("未配置微信信号目录")
+        wx_tracker = self._load_wechat_tracker()
+        res = wx_tracker.upsert_tracked_event(
+            root,
+            event_id=event_id,
+            group_id=group_id,
+            project=str(payload.get("project") or ""),
+            title=title,
+            category=str(payload.get("category") or "进展追踪"),
+            status=str(payload.get("status") or "tracking"),
+            priority=str(payload.get("priority") or "medium"),
+            relevance=str(payload.get("relevance") or "中相关"),
+            owner=str(payload.get("owner") or ""),
+            due_text=str(payload.get("due_text") or ""),
+            summary=str(payload.get("summary") or ""),
+            next_action=str(payload.get("next_action") or ""),
+            timeline=payload.get("timeline") or [],
+            source="manual",
+        )
+        wx_tracker.rebuild_outputs_from_db(root)
+        self.signals_bundle = scanners.load_wechat_signals(self.wechat_signals_path)
+        return res
+
+    def update_wechat_event(self, event_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if self.demo:
+            for ev in self.signals_bundle.get("events", []):
+                if ev.get("event_id") == event_id:
+                    if payload.get("status"):
+                        ev["status"] = payload["status"]
+                    if payload.get("next_action") is not None:
+                        ev["next_action"] = payload["next_action"]
+                    if payload.get("note"):
+                        ev.setdefault("timeline", []).append({"time": "刚刚", "text": f"[跟进] {payload['note']}"})
+                    return {"ok": True, "event_id": event_id, "status": ev["status"]}
+            raise KeyError(f"事件不存在: {event_id}")
+        root = self._wechat_root()
+        if not root:
+            raise ValueError("未配置微信信号目录")
+        wx_tracker = self._load_wechat_tracker()
+        res = wx_tracker.update_tracked_event_status(
+            root,
+            event_id,
+            status=payload.get("status"),
+            next_action=payload.get("next_action"),
+            note=payload.get("note"),
+        )
+        wx_tracker.rebuild_outputs_from_db(root)
+        self.signals_bundle = scanners.load_wechat_signals(self.wechat_signals_path)
+        return res
+
+    def promote_wechat_event(self, event_id: str, project_id: str) -> dict[str, Any]:
+        target_ev = None
+        for ev in self.signals_bundle.get("events", []):
+            if ev.get("event_id") == event_id:
+                target_ev = ev
+                break
+        if not target_ev:
+            raise KeyError(f"事件不存在: {event_id}")
+        title = f"[微信事件·{target_ev.get('group', '')}] {target_ev.get('title', '')}"
+        task = self.store.create_task(
+            project_id,
+            {
+                "title": title[:140],
+                "priority": target_ev.get("priority") or "high",
+                "status": "todo",
+                "source_signal_uid": f"event:{event_id}",
+            },
+        )
+        try:
+            self.update_wechat_event(event_id, {"note": f"已转为项目任务 ({project_id})"})
+        except Exception:
+            pass
+        return {"task": task}
+
     def resolve_wechat_board_html(self) -> str | None:
         """Locate board.html / 看板.html next to wechat_signals_path, or render fallback HTML."""
         if self.wechat_signals_path:
@@ -422,6 +533,17 @@ def make_handler(app: BoardApp):
                     track_all = bool(body.get("track_all", False))
                     self._send_json(app.refresh_wechat(days=days, track_all=track_all))
                     return
+                if path == "/api/wechat/events":
+                    body = self._read_json()
+                    self._send_json(app.upsert_wechat_event(body), HTTPStatus.CREATED)
+                    return
+                if path == "/api/wechat/events/promote":
+                    body = self._read_json()
+                    self._send_json(
+                        app.promote_wechat_event(str(body.get("event_id") or ""), str(body.get("project_id") or "")),
+                        HTTPStatus.CREATED,
+                    )
+                    return
                 self._send_json({"error": "Unknown endpoint"}, HTTPStatus.NOT_FOUND)
             except KeyError as exc:
                 self._send_json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
@@ -455,6 +577,10 @@ def make_handler(app: BoardApp):
                 if path.startswith("/api/tasks/"):
                     tid = path[len("/api/tasks/") :].strip("/")
                     self._send_json(app.store.update_task(tid, body))
+                    return
+                if path.startswith("/api/wechat/events/"):
+                    eid = urllib.parse.unquote(path[len("/api/wechat/events/") :].strip("/"))
+                    self._send_json(app.update_wechat_event(eid, body))
                     return
                 self._send_json({"error": "Unknown endpoint"}, HTTPStatus.NOT_FOUND)
             except KeyError as exc:

@@ -118,6 +118,16 @@ const DEFAULT_OFFLINE_DATA = {
         relevance: { score: 88, level: "高相关", tier: "high", reasons: ["我发言 11 次", "@我/全体 4 次", "待复核事项 2 条", "24h 内活跃"] },
         topics: ["支付回调", "沙箱环境", "投放预算", "落地页"],
         summary: "近 7 天共 192 条消息（11 人参与）；热词：支付回调、沙箱环境、投放预算、落地页；我发言 11 条 / 提及我 4 条；含 2 条待复核事项。",
+        digest: {
+          discussion_summary: "本周群内聚焦两件事：一是支付沙箱回调偶发丢失导致联调阻塞，林产品已 @ 我方负责人排查；二是落地页埋点字段需要研发在今天下班前定稿。",
+          key_points: [
+            "沙箱 Webhook 回调接口暂无事件回传，林产品已点名排查。",
+            "我已回复今天下午先抓回调日志定位根因。",
+            "陈运营同步要求下班前确认落地页埋点字段并更新文档。",
+          ],
+          relevance_note: "我直接被 @ 负责回调排查且已认领，属于当前最高优先级技术阻塞。",
+          my_next_step: "抓沙箱回调日志定位证书/签名问题，同时把埋点字段文档发群确认。",
+        },
         top_speakers: [{ sender: "林产品", count: 48, is_self: false }, { sender: "我", count: 11, is_self: true }],
         recent_messages: [
           { sent_at_text: "2026-12-01 09:30", sender: "林产品", is_self: false, mentions_me: true, text: "@我方负责人 支付回调接口阻塞了，沙箱环境暂时无法回传事件。" },
@@ -141,6 +151,15 @@ const DEFAULT_OFFLINE_DATA = {
         relevance: { score: 52, level: "中相关", tier: "medium", reasons: ["我发言 3 次", "@我/全体 1 次", "待复核事项 1 条", "24h 内活跃"] },
         topics: ["验收报告", "演示链接", "客户反馈"],
         summary: "近 7 天共 94 条消息（7 人参与）；热词：验收报告、演示链接、客户反馈；我发言 3 条 / 提及我 1 条；含 1 条待复核事项。",
+        digest: {
+          discussion_summary: "华东客户交付进入最终验收窗口，赵交付在群内通知周四 18:00 前必须把验收报告与演示链接打包交付客户方。",
+          key_points: [
+            "交付物包含验收报告 PDF 与可访问的演示环境链接。",
+            "截止时间锁定在本周四 18:00。",
+          ],
+          relevance_note: "群内 @所有人 发布明确节点，需要研发侧提前确认演示环境稳定性。",
+          my_next_step: "周四中午前回归演示环境并把最新链接交由赵交付合入验收包。",
+        },
         top_speakers: [{ sender: "赵交付", count: 32, is_self: false }, { sender: "我", count: 3, is_self: true }],
         recent_messages: [
           { sent_at_text: "2026-12-01 08:45", sender: "赵交付", is_self: false, mentions_me: true, text: "@所有人 验收报告与演示链接最晚周四 18:00 前提交给客户方。" },
@@ -149,6 +168,45 @@ const DEFAULT_OFFLINE_DATA = {
           { project: "华东客户交付", group: "华东客户交付验收群", group_id: "10000000002@chatroom", sent_at_text: "2026-12-01 08:45", sender: "赵交付", is_self: false, mentions_me: true, role: "@我/全体", text: "@所有人 验收报告与演示链接最晚周四 18:00 前提交给客户方。" },
         ],
         latest_text: "2026-12-01 08:45",
+      },
+    ],
+    events: [
+      {
+        event_id: "demo-ev-webhook",
+        group_id: "10000000001@chatroom",
+        group: "Q4 增长投放执行群",
+        project: "Q4 增长与投放",
+        title: "支付沙箱回调接口阻塞联调",
+        category: "风险阻塞",
+        status: "action_needed",
+        priority: "urgent",
+        relevance: "直接相关",
+        owner: "林产品 / 我",
+        due_text: "今天 18:00 前",
+        summary: "沙箱环境暂时无法回传支付回调事件，林产品已 @ 我方负责人排查，我已回复今天下午先抓回调日志定位。",
+        next_action: "抓取沙箱网关日志检查签名与证书，修复后在群内同步可联调时间。",
+        timeline: [
+          { time: "12-01 09:12", text: "我回复下午先抓回调日志定位。" },
+          { time: "12-01 09:30", text: "林产品确认沙箱仍无回调事件，标记为阻塞项。" },
+        ],
+      },
+      {
+        event_id: "demo-ev-accept",
+        group_id: "10000000002@chatroom",
+        group: "华东客户交付验收群",
+        project: "华东客户交付",
+        title: "华东客户验收报告与演示链接交付",
+        category: "截止节点",
+        status: "tracking",
+        priority: "high",
+        relevance: "我参与",
+        owner: "赵交付",
+        due_text: "周四 18:00",
+        summary: "赵交付 @所有人 同步本周四 18:00 为最终交付截止点，需汇总验收报告与演示链接。",
+        next_action: "周四中午前回归演示地址并同步给赵交付。",
+        timeline: [
+          { time: "12-01 08:45", text: "赵交付在群内宣布周四 18:00 最终截止时间。" },
+        ],
       },
     ],
     my_interactions: [
@@ -207,18 +265,20 @@ const DEFAULT_OFFLINE_DATA = {
 
 const initialViewParam = new URLSearchParams(window.location.search).get("view");
 const LOCAL_API_BASE = window.location.protocol === "file:" ? "http://127.0.0.1:8765" : "";
+const normalizedInitialView = initialViewParam === "list" ? "todos" : initialViewParam === "plans" ? "recent" : initialViewParam;
 const state = {
   data: null,
   offline: false,
   apiBase: LOCAL_API_BASE,
-  view: ["kanban", "list", "signals", "plans"].includes(initialViewParam) ? initialViewParam : "kanban",
-  quickFilter: "all",
+  view: ["kanban", "todos", "recent", "signals"].includes(normalizedInitialView) ? normalizedInitialView : "kanban",
+  quickFilter: "claude",
   query: "",
   activeProjectId: null,
   wxScopeType: "all",
   wxScopeValue: "all",
   wxKind: "all",
-  wxTab: "overview",
+  wxTab: "events",
+  wxEventFilter: "open",
   wxRelFilter: "all",
   wxQuery: "",
   wgDraft: [],
@@ -226,17 +286,16 @@ const state = {
 };
 
 const STATUS_COLUMNS = [
-  { key: "backlog", label: "规划中 · Backlog" },
-  { key: "active", label: "进行中 · Active" },
-  { key: "blocked", label: "阻塞中 · Blocked" },
-  { key: "done", label: "已完成 · Done" },
+  { key: "active", dot: "active", label: "正在推进", sub: "当前活跃或有未完成事项" },
+  { key: "backlog", dot: "todo", label: "待继续做", sub: "待启动、暂缓或有阻塞" },
+  { key: "done", dot: "done", label: "已完成", sub: "阶段任务已闭环" },
 ];
 
 const VIEW_META = {
-  kanban: ["项目看板", "拖拽卡片直接切换状态 · 点击项目打开详情抽屉、管理任务或生成 Claude 启动 Prompt"],
-  list: ["项目清单", "按表格审视所有追踪项目的 Git 脏状态、Claude 活跃度与待办数量"],
-  signals: ["微信信号收件箱", "来自 wechat-sync-kit 的风险、截止与行动候选，一键转为正式项目任务"],
-  plans: ["Claude 计划与任务", "自动读取 ~/.claude/plans 与 ~/.claude/tasks 的本地规划记录"],
+  kanban: ["项目进展看板", "自动整理你最近和 Claude 聊过的事情 · 直接勾选已完成或拖拽调整进度"],
+  todos: ["待继续事项", "汇总各项目里尚未完成的待办，直接勾选即可更新进度"],
+  recent: ["最近聊了什么", "按时间回看最近 Claude 对话的主题、结论与关联计划"],
+  signals: ["微信群待办", "基于本机微信群聊自动提炼事件追踪、讨论总结、与我相关性及待复核信号"],
 };
 
 const esc = (s) =>
@@ -456,6 +515,38 @@ function handleOfflineApi(url, opts) {
   if (url === "/api/wechat/refresh" && method === "POST") {
     return { ok: true };
   }
+  if (url === "/api/wechat/events/promote" && method === "POST") {
+    const ev = (state.data.signals?.events || []).find((x) => x.event_id === body.event_id);
+    const p = state.data.projects.find((x) => x.id === body.project_id);
+    if (ev && p) {
+      p.tasks.unshift({ id: "t_" + Date.now(), title: `[微信事件·${ev.group}] ${ev.title}`, status: "todo", priority: ev.priority || "high", due_date: "" });
+      ev.timeline = [...(ev.timeline || []), { time: "刚刚", text: `已转为项目任务 (${p.name})` }];
+      saveOfflineData();
+    }
+    return { ok: true };
+  }
+  if (url.startsWith("/api/wechat/events/") && method === "PATCH") {
+    const eid = decodeURIComponent(url.slice("/api/wechat/events/".length));
+    const ev = (state.data.signals?.events || []).find((x) => x.event_id === eid);
+    if (ev) {
+      if (body.status) ev.status = body.status;
+      if (body.next_action !== undefined) ev.next_action = body.next_action;
+      if (body.note) {
+        ev.timeline = [...(ev.timeline || []), { time: "刚刚", text: body.note }];
+      }
+      saveOfflineData();
+    }
+    return ev || { ok: true };
+  }
+  if (url === "/api/wechat/events" && method === "POST") {
+    state.data.signals.events = state.data.signals.events || [];
+    const ev = { event_id: body.event_id || "ev_" + Date.now(), timeline: [], ...body };
+    const idx = state.data.signals.events.findIndex((x) => x.event_id === ev.event_id);
+    if (idx >= 0) state.data.signals.events[idx] = ev;
+    else state.data.signals.events.unshift(ev);
+    saveOfflineData();
+    return ev;
+  }
   return {};
 }
 
@@ -492,11 +583,12 @@ function filteredProjects() {
   const q = state.query.trim().toLowerCase();
   return (state.data?.projects || []).filter((p) => {
     if (p.status === "archived") return false;
-    if (state.quickFilter === "urgent" && !["urgent", "high"].includes(p.priority)) return false;
-    if (state.quickFilter === "blocked" && p.status !== "blocked") return false;
-    if (state.quickFilter === "dirty" && !(p.git_dirty > 0)) return false;
+    if (state.quickFilter === "claude" && !((p.claude_sessions || 0) > 0 || (p.chat_digest && (p.chat_digest.latest_topic || (p.chat_digest.sessions || []).length)))) return false;
+    if (state.quickFilter === "open" && !((p.open_tasks || 0) > 0 || p.status === "active" || p.status === "blocked")) return false;
+    if (state.quickFilter === "done" && p.status !== "done") return false;
     if (!q) return true;
-    const hay = `${p.name} ${p.repo_path} ${p.git_branch} ${p.notes} ${(p.tags || []).join(" ")} ${(p.tasks || []).map((t) => t.title).join(" ")}`.toLowerCase();
+    const dg = p.chat_digest || {};
+    const hay = `${p.name} ${p.repo_path} ${p.git_branch} ${p.notes} ${dg.latest_topic || ""} ${dg.latest_reply || ""} ${(p.tags || []).join(" ")} ${(p.tasks || []).map((t) => t.title).join(" ")}`.toLowerCase();
     return hay.includes(q);
   });
 }
@@ -520,29 +612,37 @@ function renderChrome() {
     banner.classList.add("hidden");
   }
 
-  document.getElementById("nav-count-projects").textContent = s.total_projects;
-  document.getElementById("nav-count-dirty").textContent = `${s.dirty_repos} 脏`;
-  document.getElementById("badge-signals").textContent = s.pending_signals;
-  document.getElementById("badge-plans").textContent = s.plans_count;
+  const allProjects = (state.data.projects || []).filter((p) => p.status !== "archived");
+  const chatSessionsCount = allProjects.reduce((acc, p) => acc + ((p.chat_digest?.sessions || []).length || (p.claude_sessions ? 1 : 0)), 0);
+  const openEventsCount = (state.data.signals?.events || []).filter((e) => !["resolved", "ignored"].includes(e.status || "tracking")).length;
+  const setText = (id, val) => {
+    const node = document.getElementById(id);
+    if (node) node.textContent = val;
+  };
+  setText("nav-count-projects", s.total_projects);
+  setText("nav-count-open", s.open_tasks);
+  setText("nav-count-chats", chatSessionsCount);
+  setText("badge-signals", openEventsCount || s.pending_signals);
 
-  document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.view === state.view));
+  document.querySelectorAll(".nav-btn").forEach((x) => x.classList.toggle("active", x.dataset.view === state.view));
+  document.querySelectorAll("#quick-filters .chip").forEach((x) => x.classList.toggle("active", x.dataset.qf === state.quickFilter));
   const [vt, vs] = VIEW_META[state.view] || VIEW_META.kanban;
-  document.getElementById("view-title").textContent = vt;
-  document.getElementById("mode-subtitle").textContent = vs;
+  setText("view-title", vt);
+  setText("view-subtitle", vs);
 
+  const actionEvents = (state.data.signals?.events || []).filter((e) => (e.status || "tracking") === "action_needed").length;
   const cards = [
-    ["追踪项目", s.total_projects, "跨仓库与 Claude 会话聚合"],
-    ["进行中 / 阻塞", `${s.active_projects} / ${s.blocked_projects}`, "优先解除阻塞项"],
-    ["未完成任务", s.open_tasks, "支持微信信号一键转入"],
-    ["Git 有未提交", s.dirty_repos, "提醒及时提交与清理"],
-    ["待处理微信信号", s.pending_signals, state.data.signals?.health || "未接入"],
+    ["追踪项目", s.total_projects, "跨仓库与 Claude 对话自动聚合"],
+    ["正在推进 / 待继续", `${s.active_projects} / ${s.blocked_projects + allProjects.filter((p) => p.status === "backlog").length}`, "点击卡片即可看对话摘要与待办"],
+    ["未完成事项", s.open_tasks, "可直接勾选完成或转入项目"],
+    ["微信追踪事件", openEventsCount ? `${openEventsCount} (${actionEvents} 待处理)` : s.pending_signals, state.data.signals?.health || "未接入"],
   ];
   document.getElementById("stats-grid").innerHTML = cards
     .map(
       ([k, v, sub]) => `<div class="stat-card">
         <div class="stat-label">${esc(k)}</div>
-        <div class="stat-val">${esc(v)}</div>
-        <div class="stat-sub">${esc(sub)}</div>
+        <div class="stat-value">${esc(v)}</div>
+        <div class="stat-hint">${esc(sub)}</div>
       </div>`
     )
     .join("");
@@ -550,52 +650,90 @@ function renderChrome() {
 
 function renderKanban() {
   const projects = filteredProjects();
+  const laneOf = (status) => (status === "done" ? "done" : status === "active" ? "active" : "backlog");
   const colsHtml = STATUS_COLUMNS.map((col) => {
-    const list = projects.filter((p) => p.status === col.key);
+    const list = projects.filter((p) => laneOf(p.status) === col.key);
     const cards = list.length
       ? list
           .map((p) => {
-            const totalT = (p.tasks || []).length;
-            const doneT = (p.tasks || []).filter((t) => t.status === "done").length;
+            const tasks = p.tasks || [];
+            const totalT = tasks.length;
+            const doneT = tasks.filter((t) => t.status === "done").length;
             const pct = totalT ? Math.round((doneT / totalT) * 100) : p.status === "done" ? 100 : 0;
-            return `<article class="p-card" draggable="true" data-pid="${esc(p.id)}">
-              <div class="p-head">
-                <div class="p-title">${esc(p.name)}</div>
-                <span class="pill prio-${esc(p.priority)}">${esc(p.priority)}</span>
+            const dg = p.chat_digest || {};
+            const topic = dg.latest_topic || p.notes || "";
+            const reply = dg.latest_reply || "";
+            const openTasks = tasks.filter((t) => t.status !== "done").slice(0, 2);
+            const miniTasksHtml = openTasks.length
+              ? `<div class="mini-tasks">${openTasks
+                  .map(
+                    (t) => `<label class="mini-task" data-stop="1">
+                      <input type="checkbox" class="quick-check-task" data-tid="${esc(t.id)}" />
+                      <span class="mini-task-text">${esc(t.title)}</span>
+                    </label>`
+                  )
+                  .join("")}</div>`
+              : "";
+            return `<article class="card" draggable="true" data-pid="${esc(p.id)}">
+              <div class="card-top">
+                <div class="card-title">${esc(p.name)}</div>
+                <span class="card-time">${esc(p.claude_last_active || p.due_date || "")}</span>
               </div>
-              <div class="p-meta">
-                ${p.git_branch ? `<span class="meta-badge ${p.git_dirty ? "dirty" : ""}">⎇ ${esc(p.git_branch)}${p.git_dirty ? ` (+${p.git_dirty})` : ""}</span>` : ""}
-                <span class="meta-badge">Claude ${p.claude_sessions || 0} 会话</span>
-                ${p.has_claude_md ? `<span class="meta-badge doc">CLAUDE.md</span>` : ""}
-              </div>
-              ${p.notes ? `<p class="p-notes">${esc(p.notes)}</p>` : ""}
+              ${topic ? `<div class="card-topic"><span class="card-topic-label">最近推进</span>${esc(topic)}</div>` : ""}
+              ${reply ? `<div class="card-reply">${esc(reply)}</div>` : ""}
               ${
                 totalT
-                  ? `<div class="progress-row"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><span>${doneT}/${totalT}</span></div>`
+                  ? `<div class="progress-wrap">
+                      <div class="progress-row"><span>任务进度</span><span>${doneT}/${totalT} (${pct}%)</span></div>
+                      <div class="progress-bar"><div class="progress-fill ${pct === 100 ? "complete" : ""}" style="width:${pct}%"></div></div>
+                    </div>`
                   : ""
               }
+              ${miniTasksHtml}
               <div class="card-foot">
-                <div style="display:flex;gap:4px;flex-wrap:wrap;">${(p.tags || []).slice(0, 3).map((t) => `<span class="tag-chip">${esc(t)}</span>`).join("")}</div>
-                <span class="due-label">${p.due_date ? `DDL ${esc(p.due_date)}` : esc(p.claude_last_active || "")}</span>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                  ${p.claude_sessions ? `<span class="badge accent">${p.claude_sessions} 次对话</span>` : ""}
+                  ${p.status === "blocked" ? `<span class="badge urgent">阻塞中</span>` : ""}
+                  ${p.git_dirty ? `<span class="badge warn">未提交 +${p.git_dirty}</span>` : ""}
+                </div>
+                <button type="button" class="card-foot-btn">查看详情</button>
               </div>
             </article>`;
           })
           .join("")
-      : `<div class="empty">拖放项目到此列</div>`;
-    return `<section class="column col-${col.key}" data-status="${col.key}">
-      <div class="col-head">
-        <span class="col-title-wrap"><span class="col-dot"></span>${esc(col.label)}</span>
-        <span class="col-count">${list.length}</span>
+      : `<div class="lane-empty">拖放项目到此列</div>`;
+    return `<section class="lane" data-status="${col.key}">
+      <div class="lane-head">
+        <div class="lane-title-wrap">
+          <span class="lane-dot ${col.dot}"></span>
+          <div>
+            <div class="lane-title">${esc(col.label)}</div>
+            <div class="lane-sub">${esc(col.sub)}</div>
+          </div>
+        </div>
+        <span class="lane-count">${list.length}</span>
       </div>
-      <div class="card-stack">${cards}</div>
+      <div class="lane-cards">${cards}</div>
     </section>`;
   }).join("");
 
   const el = document.getElementById("view-container");
-  el.innerHTML = `<div class="kanban">${colsHtml}</div>`;
+  el.innerHTML = `<div class="board-grid">${colsHtml}</div>`;
 
   let draggedId = null;
-  el.querySelectorAll(".p-card").forEach((card) => {
+  el.querySelectorAll("[data-stop]").forEach((node) => node.addEventListener("click", (e) => e.stopPropagation()));
+  el.querySelectorAll(".quick-check-task").forEach((cb) =>
+    cb.addEventListener("change", async (e) => {
+      e.stopPropagation();
+      await api(`/api/tasks/${encodeURIComponent(cb.dataset.tid)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: cb.checked ? "done" : "todo" }),
+      });
+      showToast(cb.checked ? "已标记完成" : "已恢复待办");
+      await loadDashboard();
+    })
+  );
+  el.querySelectorAll(".card").forEach((card) => {
     card.addEventListener("click", () => openDrawer(card.dataset.pid));
     card.addEventListener("dragstart", (e) => {
       draggedId = card.dataset.pid;
@@ -604,7 +742,7 @@ function renderKanban() {
     });
     card.addEventListener("dragend", () => card.classList.remove("dragging"));
   });
-  el.querySelectorAll(".column").forEach((col) => {
+  el.querySelectorAll(".lane").forEach((col) => {
     col.addEventListener("dragover", (e) => {
       e.preventDefault();
       col.classList.add("drag-over");
@@ -626,27 +764,107 @@ function renderKanban() {
   });
 }
 
-function renderList() {
+function renderTodos() {
   const projects = filteredProjects();
-  const rows = projects
-    .map(
-      (p) => `<tr data-pid="${esc(p.id)}" style="cursor:pointer;">
-        <td><strong>${esc(p.name)}</strong><div style="font-size:11px;color:var(--muted);">${esc(p.repo_path || "未绑定路径")}</div></td>
-        <td><span class="tag-chip">${esc(p.status)}</span></td>
-        <td><span class="pill prio-${esc(p.priority)}">${esc(p.priority)}</span></td>
-        <td>${esc(p.git_branch || "-")}${p.git_dirty ? ` <span class="meta-badge dirty">+${p.git_dirty}</span>` : ""}</td>
-        <td>${p.claude_sessions || 0} 次 · ${esc(p.claude_last_active || "无")}</td>
-        <td>${p.open_tasks || 0} / ${(p.tasks || []).length}</td>
-        <td>${esc(p.due_date || "-")}</td>
-      </tr>`
-    )
-    .join("");
+  const allTasks = [];
+  for (const p of projects) {
+    for (const t of p.tasks || []) {
+      allTasks.push({ ...t, project_id: p.id, project_name: p.name });
+    }
+  }
+  allTasks.sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0));
   const el = document.getElementById("view-container");
-  el.innerHTML = `<div class="table-wrap"><table>
-    <thead><tr><th>项目</th><th>状态</th><th>优先级</th><th>Git 分支</th><th>Claude 活跃</th><th>待办 / 总任务</th><th>截止日</th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">暂无匹配项目</td></tr>'}</tbody>
-  </table></div>`;
-  el.querySelectorAll("tr[data-pid]").forEach((tr) => tr.addEventListener("click", () => openDrawer(tr.dataset.pid)));
+  el.innerHTML = `<section class="panel">
+    <div class="panel-head">
+      <h2>跨项目待继续事项 (${allTasks.filter((t) => t.status !== "done").length} 未完成 / ${allTasks.length} 合计)</h2>
+    </div>
+    <div class="todo-list">${
+      allTasks.length
+        ? allTasks
+            .map(
+              (t) => `<div class="todo-row ${t.status === "done" ? "done" : ""}">
+                <label class="todo-left">
+                  <input type="checkbox" class="todo-check" data-tid="${esc(t.id)}" ${t.status === "done" ? "checked" : ""} />
+                  <div>
+                    <div class="todo-title">${esc(t.title)}</div>
+                    <div class="todo-meta">
+                      <span class="badge neutral">${esc(t.project_name)}</span>
+                      <span class="pill prio-${esc(t.priority || "medium")}">${esc(t.priority || "medium")}</span>
+                      ${t.due_date ? `<span>截止 ${esc(t.due_date)}</span>` : ""}
+                    </div>
+                  </div>
+                </label>
+                <button class="btn btn-sm open-proj-btn" data-pid="${esc(t.project_id)}">打开项目</button>
+              </div>`
+            )
+            .join("")
+        : `<div class="empty">当前筛选条件下暂无待办事项。</div>`
+    }</div>
+  </section>`;
+  el.querySelectorAll(".todo-check").forEach((cb) =>
+    cb.addEventListener("change", async () => {
+      await api(`/api/tasks/${encodeURIComponent(cb.dataset.tid)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: cb.checked ? "done" : "todo" }),
+      });
+      showToast(cb.checked ? "已完成事项" : "已恢复待办");
+      await loadDashboard();
+    })
+  );
+  el.querySelectorAll(".open-proj-btn").forEach((b) => b.addEventListener("click", () => openDrawer(b.dataset.pid)));
+}
+
+function renderRecent() {
+  const projects = filteredProjects();
+  const chats = [];
+  for (const p of projects) {
+    const sessions = p.chat_digest?.sessions || [];
+    for (const s of sessions) {
+      chats.push({ ...s, project_id: p.id, project_name: p.name });
+    }
+  }
+  chats.sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
+  const plans = state.data.plans || [];
+  const el = document.getElementById("view-container");
+  el.innerHTML = `<div style="display:grid;grid-template-columns:1.5fr 1fr;gap:16px;">
+    <section class="panel">
+      <div class="panel-head"><h2>最近 Claude 对话记录 (${chats.length})</h2></div>
+      <div class="chat-feed">${
+        chats.length
+          ? chats
+              .slice(0, 30)
+              .map(
+                (c) => `<article class="chat-item" data-pid="${esc(c.project_id)}">
+                  <div class="chat-item-top">
+                    <span class="chat-item-title">${esc(c.project_name)} · ${esc(c.topic || "对话记录")}</span>
+                    <span class="muted">${esc(c.time || "")}</span>
+                  </div>
+                  ${c.latest_reply ? `<div class="chat-item-reply">${esc(c.latest_reply)}</div>` : ""}
+                </article>`
+              )
+              .join("")
+          : `<div class="empty">暂无可读取的最近 Claude 对话摘要。</div>`
+      }</div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>本地 Plans 规划文档 (${plans.length})</h2></div>
+      <div class="todo-list">${
+        plans.length
+          ? plans
+              .map(
+                (pl) => `<div class="todo-row">
+                  <div>
+                    <div class="todo-title">${esc(pl.title)}</div>
+                    <div class="todo-meta"><span>${esc(pl.file)}</span><span>更新于 ${esc(pl.updated_at)}</span></div>
+                  </div>
+                </div>`
+              )
+              .join("")
+          : `<div class="empty">~/.claude/plans 暂无记录。</div>`
+      }</div>
+    </section>
+  </div>`;
+  el.querySelectorAll(".chat-item").forEach((card) => card.addEventListener("click", () => openDrawer(card.dataset.pid)));
 }
 
 function renderSignals() {
@@ -662,11 +880,22 @@ function renderSignals() {
 
   const wxProjects = sig.projects || [];
   const allItems = sig.items || [];
+  const allEvents = sig.events || [];
   const totalMessages = sig.total_messages ?? wxProjects.reduce((a, b) => a + (b.message_count || 0), 0);
   const totalSelfMessages = sig.self_message_count ?? wxProjects.reduce((a, b) => a + (b.self_message_count || 0), 0);
   const totalMentionsMe = sig.mentions_me_count ?? wxProjects.reduce((a, b) => a + (b.mentions_me_count || 0), 0);
   const pendingCount = allItems.filter((x) => (x.board_action || "pending") === "pending").length;
   const handledCount = allItems.length - pendingCount;
+  const openEvents = allEvents.filter((e) => !["resolved", "ignored"].includes(e.status || "tracking"));
+  const actionNeededCount = allEvents.filter((e) => (e.status || "tracking") === "action_needed").length;
+
+  const EVENT_STATUS_META = {
+    action_needed: { label: "待我处理", cls: "urgent" },
+    tracking: { label: "持续跟进", cls: "high" },
+    waiting: { label: "等待反馈", cls: "medium" },
+    resolved: { label: "已完结", cls: "low" },
+    ignored: { label: "已忽略", cls: "muted" },
+  };
 
   const relOf = (gp) => {
     if (gp.relevance && typeof gp.relevance.score === "number") return gp.relevance;
@@ -711,6 +940,12 @@ function renderSignals() {
   const scopedItems = allItems.filter((item) => {
     if (state.wxScopeType === "project" && item.project !== state.wxScopeValue) return false;
     if (state.wxScopeType === "group" && item.group_id !== state.wxScopeValue) return false;
+    return true;
+  });
+
+  const scopedEvents = allEvents.filter((ev) => {
+    if (state.wxScopeType === "project" && ev.project !== state.wxScopeValue) return false;
+    if (state.wxScopeType === "group" && ev.group_id !== state.wxScopeValue) return false;
     return true;
   });
 
@@ -825,16 +1060,121 @@ function renderSignals() {
     if (state.wxRelFilter === "mine" && !(gp.self_message_count > 0 || gp.mentions_me_count > 0)) return false;
     if (state.wxRelFilter === "active" && !(gp.message_count > 0)) return false;
     if (q) {
-      const hay = `${gp.project} ${gp.group} ${gp.summary || ""} ${(gp.topics || []).join(" ")} ${(gp.top_speakers || []).map((s) => s.sender).join(" ")}`.toLowerCase();
+      const dg = gp.digest || {};
+      const hay = `${gp.project} ${gp.group} ${gp.summary || ""} ${dg.discussion_summary || ""} ${(dg.key_points || []).join(" ")} ${dg.relevance_note || ""} ${dg.my_next_step || ""} ${(gp.topics || []).join(" ")} ${(gp.top_speakers || []).map((s) => s.sender).join(" ")}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
+  const visibleEvents = scopedEvents.filter((ev) => {
+    const st = ev.status || "tracking";
+    if (state.wxEventFilter === "open" && ["resolved", "ignored"].includes(st)) return false;
+    if (state.wxEventFilter === "action_needed" && st !== "action_needed") return false;
+    if (state.wxEventFilter === "tracking" && st !== "tracking") return false;
+    if (state.wxEventFilter === "waiting" && st !== "waiting") return false;
+    if (state.wxEventFilter === "resolved" && st !== "resolved") return false;
+    if (q) {
+      const tlText = (ev.timeline || []).map((t) => `${t.time || ""} ${t.text || ""}`).join(" ");
+      const hay = `${ev.title} ${ev.project} ${ev.group} ${ev.category} ${ev.owner} ${ev.summary} ${ev.next_action} ${tlText}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const eventsCardsHtml = visibleEvents.length
+    ? visibleEvents
+        .map((ev) => {
+          const st = ev.status || "tracking";
+          const sm = EVENT_STATUS_META[st] || EVENT_STATUS_META.tracking;
+          const prio = ev.priority || "medium";
+          const prioLabel = { urgent: "紧急", high: "高优", medium: "中优", low: "低优" }[prio] || prio;
+          const tl = Array.isArray(ev.timeline) ? ev.timeline : [];
+          const tlHtml = tl.length
+            ? `<div class="wx-ev-timeline">${tl
+                .map(
+                  (step) => `<div class="wx-ev-step">
+                    <span class="wx-ev-time">${esc(step.time || "")}</span>
+                    <span class="wx-ev-step-txt">${esc(step.text || "")}</span>
+                  </div>`
+                )
+                .join("")}</div>`
+            : "";
+          const statusOptions = Object.entries(EVENT_STATUS_META)
+            .map(([k, v]) => `<option value="${k}" ${st === k ? "selected" : ""}>${esc(v.label)}</option>`)
+            .join("");
+          return `<article class="wx-event-card wx-ev-state-${esc(st)}">
+            <div class="wx-ev-head">
+              <div class="wx-ev-badges">
+                <span class="pill prio-${sm.cls}">${esc(sm.label)}</span>
+                <span class="pill prio-${esc(prio)}">${esc(prioLabel)}</span>
+                ${ev.category ? `<span class="tag-chip">${esc(ev.category)}</span>` : ""}
+                ${ev.relevance ? `<span class="wx-reason-pill mine">${esc(ev.relevance)}</span>` : ""}
+              </div>
+              <div class="wx-ev-meta-right">
+                ${ev.due_text ? `<span class="wx-ev-due">节点：${esc(ev.due_text)}</span>` : ""}
+              </div>
+            </div>
+            <div class="wx-ev-title-row">
+              <h4 class="wx-ev-title">${esc(ev.title)}</h4>
+              <div class="wx-ev-group-meta">
+                <strong>${esc(ev.group || "未指定群")}</strong>
+                ${ev.project ? `<span>· ${esc(ev.project)}</span>` : ""}
+                ${ev.owner ? `<span>· 关键人：${esc(ev.owner)}</span>` : ""}
+              </div>
+            </div>
+            ${ev.summary ? `<div class="wx-ev-summary">${esc(ev.summary)}</div>` : ""}
+            ${
+              ev.next_action
+                ? `<div class="wx-ev-next"><strong>下一步动作：</strong><span>${esc(ev.next_action)}</span></div>`
+                : ""
+            }
+            ${tlHtml}
+            <div class="wx-ev-actions">
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                <label style="font-size:12px;color:var(--muted);">状态</label>
+                <select class="input wx-ev-status-sel" style="width:120px;padding:4px 8px;font-size:12px;" data-eid="${esc(ev.event_id)}">${statusOptions}</select>
+                <button class="btn btn-sm wx-ev-note-btn" data-eid="${esc(ev.event_id)}">+ 记一条跟进</button>
+                ${ev.group_id ? `<button class="btn btn-sm wx-drill-btn" data-gid="${esc(ev.group_id)}">看该群总结</button>` : ""}
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                <select class="input wx-ev-target" style="width:165px;padding:4px 8px;font-size:12px;" data-eid="${esc(ev.event_id)}">${targetOptions}</select>
+                <button class="btn btn-primary btn-sm wx-ev-promote-btn" data-eid="${esc(ev.event_id)}">转为项目任务</button>
+              </div>
+            </div>
+          </article>`;
+        })
+        .join("")
+    : `<div class="empty">当前筛选条件下暂无已整理的追踪事件。可切换「全部」或查看「近期群聊总结与相关性」。</div>`;
+
   const overviewCardsHtml = filteredOverviewGroups.length
     ? filteredOverviewGroups
         .map((gp) => {
           const rel = relOf(gp);
+          const dg = gp.digest || {};
+          const discussionText = dg.discussion_summary || gp.summary || `近 ${sig.window_days || 7} 天共 ${gp.message_count || 0} 条群消息。`;
+          const kpList = Array.isArray(dg.key_points) && dg.key_points.length
+            ? `<ul class="wx-kp-list">${dg.key_points.map((pt) => `<li>${esc(pt)}</li>`).join("")}</ul>`
+            : "";
+          const insightHtml =
+            dg.relevance_note || dg.my_next_step
+              ? `<div class="wx-insight-grid">
+                  ${dg.relevance_note ? `<div class="wx-insight-box rel"><div class="wx-insight-label">与我相关性分析</div><div>${esc(dg.relevance_note)}</div></div>` : ""}
+                  ${dg.my_next_step ? `<div class="wx-insight-box next"><div class="wx-insight-label">建议我的下一步</div><div>${esc(dg.my_next_step)}</div></div>` : ""}
+                </div>`
+              : "";
+          const gpEvents = (gp.events && gp.events.length ? gp.events : allEvents.filter((e) => e.group_id === gp.group_id));
+          const gpEventsHtml = gpEvents.length
+            ? `<div class="wx-gp-events">
+                <span class="wx-gp-events-lbl">关联追踪事件：</span>
+                ${gpEvents
+                  .map((ev) => {
+                    const sm = EVENT_STATUS_META[ev.status || "tracking"] || EVENT_STATUS_META.tracking;
+                    return `<button class="wx-gp-event-pill" data-gid="${esc(gp.group_id)}"><span class="pill prio-${sm.cls}" style="padding:1px 6px;font-size:10.5px;">${esc(sm.label)}</span> ${esc(ev.title)}</button>`;
+                  })
+                  .join("")}
+              </div>`
+            : "";
           const topicsHtml = (gp.topics || []).length
             ? `<div class="wx-topic-row">${gp.topics.map((t) => `<span class="tag-chip"># ${esc(t)}</span>`).join("")}</div>`
             : "";
@@ -844,16 +1184,19 @@ function renderSignals() {
                 .join("")}</div>`
             : "";
           const recentHtml = (gp.recent_messages || []).length
-            ? `<div class="wx-recent-box">${gp.recent_messages
-                .slice(0, state.wxScopeType === "group" ? 5 : 3)
-                .map(
-                  (m) => `<div class="wx-recent-line">
-                    <span class="wx-recent-who ${m.is_self ? "is-self" : m.mentions_me ? "is-mention" : ""}">${esc(m.sender)}${m.is_self ? " (我)" : m.mentions_me ? " (@我)" : ""}</span>
-                    <span class="wx-recent-txt">${esc(m.text)}</span>
-                    <span class="wx-recent-ts">${esc((m.sent_at_text || "").slice(5, 16))}</span>
-                  </div>`
-                )
-                .join("")}</div>`
+            ? `<details class="wx-recent-details" ${state.wxScopeType === "group" ? "open" : ""}>
+                <summary>查看近期原始聊天气泡 (${gp.recent_messages.length} 条片段)</summary>
+                <div class="wx-recent-box">${gp.recent_messages
+                  .slice(0, state.wxScopeType === "group" ? 8 : 4)
+                  .map(
+                    (m) => `<div class="wx-recent-line">
+                      <span class="wx-recent-who ${m.is_self ? "is-self" : m.mentions_me ? "is-mention" : ""}">${esc(m.sender)}${m.is_self ? " (我)" : m.mentions_me ? " (@我)" : ""}</span>
+                      <span class="wx-recent-txt">${esc(m.text)}</span>
+                      <span class="wx-recent-ts">${esc((m.sent_at_text || "").slice(5, 16))}</span>
+                    </div>`
+                  )
+                  .join("")}</div>
+              </details>`
             : `<div class="wx-recent-empty">窗口期暂无文本消息预览（点击右上角「立即刷新微信数据」可补全近期聊天气泡）。</div>`;
           return `<article class="wx-overview-card">
             <div class="wx-ov-head">
@@ -869,7 +1212,10 @@ function renderSignals() {
                 <button class="btn btn-sm wx-drill-btn" data-gid="${esc(gp.group_id)}">聚焦此群</button>
               </div>
             </div>
-            <div class="wx-ov-summary">${esc(gp.summary || `近 ${sig.window_days || 7} 天共 ${gp.message_count || 0} 条群消息。`)}</div>
+            <div class="wx-ov-summary">${esc(discussionText)}</div>
+            ${kpList}
+            ${insightHtml}
+            ${gpEventsHtml}
             <div class="wx-rel-reasons">
               <span class="wx-reason-pill mine">我发言 ${gp.self_message_count || 0}</span>
               <span class="wx-reason-pill mention">@我/全体 ${gp.mentions_me_count || 0}</span>
@@ -915,14 +1261,31 @@ function renderSignals() {
 
   const subTabsHtml = `
     <div class="wx-subtabs">
-      <button class="wx-subtab ${state.wxTab === "overview" ? "active" : ""}" data-tab="overview">近期群聊概览与相关性 (${scopedGroups.length})</button>
+      <button class="wx-subtab ${state.wxTab === "events" ? "active" : ""}" data-tab="events">事件整理追踪 (${scopedEvents.length})</button>
+      <button class="wx-subtab ${state.wxTab === "overview" ? "active" : ""}" data-tab="overview">近期群聊总结与相关性 (${scopedGroups.length})</button>
       <button class="wx-subtab ${state.wxTab === "interactions" ? "active" : ""}" data-tab="interactions">我的互动 (${allInteractions.length})</button>
-      <button class="wx-subtab ${state.wxTab === "signals" ? "active" : ""}" data-tab="signals">待复核项目事项 (${scopedItems.length})</button>
+      <button class="wx-subtab ${state.wxTab === "signals" ? "active" : ""}" data-tab="signals">原始信号明细 (${scopedItems.length})</button>
     </div>
   `;
 
   let mainPanelHtml = "";
-  if (state.wxTab === "overview") {
+  if (state.wxTab === "events") {
+    const evChips = [
+      ["open", `进行中 (${scopedEvents.filter((e) => !["resolved", "ignored"].includes(e.status || "tracking")).length})`],
+      ["action_needed", `待我处理 (${scopedEvents.filter((e) => (e.status || "tracking") === "action_needed").length})`],
+      ["tracking", `持续跟进 (${scopedEvents.filter((e) => (e.status || "tracking") === "tracking").length})`],
+      ["waiting", `等待反馈 (${scopedEvents.filter((e) => (e.status || "tracking") === "waiting").length})`],
+      ["resolved", `已完结 (${scopedEvents.filter((e) => (e.status || "tracking") === "resolved").length})`],
+      ["all", `全部 (${scopedEvents.length})`],
+    ];
+    mainPanelHtml = `
+      <div class="wx-toolbar">
+        <div class="wx-chips">${evChips.map(([k, lbl]) => `<button class="wx-ev-chip ${state.wxEventFilter === k ? "active" : ""}" data-evf="${k}">${esc(lbl)}</button>`).join("")}</div>
+        <input id="wx-search-input" class="input" style="width:230px;" type="search" value="${esc(state.wxQuery)}" placeholder="筛选事件标题、群名或结论" />
+      </div>
+      <div class="wx-events-list">${eventsCardsHtml}</div>
+    `;
+  } else if (state.wxTab === "overview") {
     const relChips = [
       ["all", `全部群 (${scopedGroups.length})`],
       ["high", `高相关 (${scopedGroups.filter((g) => relOf(g).tier === "high").length})`],
@@ -932,7 +1295,7 @@ function renderSignals() {
     mainPanelHtml = `
       <div class="wx-toolbar">
         <div class="wx-chips">${relChips.map(([k, lbl]) => `<button class="wx-rel-chip ${state.wxRelFilter === k ? "active" : ""}" data-rel="${k}">${esc(lbl)}</button>`).join("")}</div>
-        <input id="wx-search-input" class="input" style="width:230px;" type="search" value="${esc(state.wxQuery)}" placeholder="筛选群名、热词或发言人" />
+        <input id="wx-search-input" class="input" style="width:230px;" type="search" value="${esc(state.wxQuery)}" placeholder="筛选群名、讨论要点或发言人" />
       </div>
       <div class="wx-overview-grid">${overviewCardsHtml}</div>
     `;
@@ -972,10 +1335,10 @@ function renderSignals() {
     </div>
     ${warnHtml}
     <section class="wx-metrics">
+      <div class="stat-card"><div class="stat-label">追踪事件 / 待我处理</div><div class="stat-val">${openEvents.length} / ${actionNeededCount}</div><div class="stat-sub">共整理 ${allEvents.length} 件 · 原始候选 ${pendingCount} 条待复核</div></div>
       <div class="stat-card"><div class="stat-label">追踪群 / 高相关</div><div class="stat-val">${wxProjects.length} / ${highRelCount}</div><div class="stat-sub">最近 ${sig.window_days || 7} 天 · ${myActiveGroupCount} 个群有我互动</div></div>
       <div class="stat-card"><div class="stat-label">窗口期群消息</div><div class="stat-val">${totalMessages}</div><div class="stat-sub">本轮新增 ${sig.messages_new || 0} 条 · 最新 ${esc(sig.latest_message_text || "无")}</div></div>
       <div class="stat-card"><div class="stat-label">我的互动 (发/@我)</div><div class="stat-val">${totalSelfMessages} / ${totalMentionsMe}</div><div class="stat-sub">我发送 ${totalSelfMessages} 条 · @我/全体 ${totalMentionsMe} 条</div></div>
-      <div class="stat-card"><div class="stat-label">待复核事项</div><div class="stat-val">${allItems.length}</div><div class="stat-sub">已处理 ${handledCount} 条 · 待处理 ${pendingCount} 条</div></div>
     </section>
     <div class="wx-layout">
       <aside class="wx-panel">
@@ -1008,12 +1371,74 @@ function renderSignals() {
       renderSignals();
     })
   );
+  el.querySelectorAll(".wx-ev-chip").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.wxEventFilter = b.dataset.evf;
+      renderSignals();
+    })
+  );
+  el.querySelectorAll(".wx-gp-event-pill").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.wxScopeType = "group";
+      state.wxScopeValue = b.dataset.gid;
+      state.wxTab = "events";
+      state.wxEventFilter = "all";
+      renderSignals();
+    })
+  );
   el.querySelectorAll(".wx-drill-btn").forEach((b) =>
     b.addEventListener("click", () => {
       state.wxScopeType = "group";
       state.wxScopeValue = b.dataset.gid;
       state.wxTab = "overview";
       renderSignals();
+    })
+  );
+  el.querySelectorAll(".wx-ev-status-sel").forEach((sel) =>
+    sel.addEventListener("change", async () => {
+      try {
+        await api(`/api/wechat/events/${encodeURIComponent(sel.dataset.eid)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: sel.value }),
+        });
+        showToast("已更新事件追踪状态");
+        await loadDashboard();
+      } catch (err) {
+        showToast(`更新状态失败：${err.message}`);
+      }
+    })
+  );
+  el.querySelectorAll(".wx-ev-note-btn").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const note = window.prompt("输入最新跟进进展（会追加到该事件时间线）：");
+      if (!note || !note.trim()) return;
+      try {
+        await api(`/api/wechat/events/${encodeURIComponent(btn.dataset.eid)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ note: note.trim() }),
+        });
+        showToast("已记录跟进进展");
+        await loadDashboard();
+      } catch (err) {
+        showToast(`记录进展失败：${err.message}`);
+      }
+    })
+  );
+  el.querySelectorAll(".wx-ev-promote-btn").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const eid = btn.dataset.eid;
+      const sel = el.querySelector(`.wx-ev-target[data-eid="${CSS.escape(eid)}"]`);
+      if (!sel || !sel.value) return showToast("请先创建一个项目");
+      try {
+        await api("/api/wechat/events/promote", {
+          method: "POST",
+          body: JSON.stringify({ event_id: eid, project_id: sel.value }),
+        });
+        showToast("已将追踪事件转为项目任务");
+        await loadDashboard();
+      } catch (err) {
+        showToast(`转任务失败：${err.message}`);
+      }
     })
   );
   el.querySelectorAll(".wx-chip").forEach((b) =>
@@ -1247,9 +1672,10 @@ function render() {
   if (!state.data) return;
   renderChrome();
   if (state.view === "kanban") renderKanban();
-  else if (state.view === "list") renderList();
+  else if (state.view === "todos") renderTodos();
+  else if (state.view === "recent") renderRecent();
   else if (state.view === "signals") renderSignals();
-  else renderPlans();
+  else renderKanban();
 }
 
 function closeDrawer() {
@@ -1399,23 +1825,23 @@ function openDrawer(projectId) {
   );
 }
 
-document.querySelectorAll(".nav-item").forEach((item) =>
+document.querySelectorAll(".nav-btn").forEach((item) =>
   item.addEventListener("click", () => {
-    document.querySelectorAll(".nav-item").forEach((x) => x.classList.remove("active"));
+    document.querySelectorAll(".nav-btn").forEach((x) => x.classList.remove("active"));
     item.classList.add("active");
     state.view = item.dataset.view;
     render();
   })
 );
 
-document.querySelectorAll(".qf-btn").forEach((btn) =>
+document.querySelectorAll("#quick-filters .chip").forEach((btn) =>
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".qf-btn").forEach((x) => x.classList.remove("active"));
+    document.querySelectorAll("#quick-filters .chip").forEach((x) => x.classList.remove("active"));
     btn.classList.add("active");
     state.quickFilter = btn.dataset.qf;
-    if (!["kanban", "list"].includes(state.view)) {
+    if (!["kanban", "todos", "recent"].includes(state.view)) {
       state.view = "kanban";
-      document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.view === "kanban"));
+      document.querySelectorAll(".nav-btn").forEach((x) => x.classList.toggle("active", x.dataset.view === "kanban"));
     }
     render();
   })
@@ -1426,11 +1852,13 @@ document.getElementById("search-input").addEventListener("input", (e) => {
   render();
 });
 
-document.getElementById("btn-rescan").addEventListener("click", async () => {
+const triggerRescan = async () => {
   await api("/api/rescan", { method: "POST" });
   showToast(state.offline ? "当前为离线模式，请运行 claude-board 实时扫描" : "已重新扫描本地数据源");
   await loadDashboard();
-});
+};
+document.getElementById("btn-rescan").addEventListener("click", triggerRescan);
+document.getElementById("btn-top-refresh")?.addEventListener("click", triggerRescan);
 
 const modal = document.getElementById("project-modal");
 const openModal = () => modal.classList.remove("hidden");
@@ -1454,7 +1882,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!wgModal.classList.contains("hidden")) closeWgModal();
   else if (!modal.classList.contains("hidden")) closeModal();
-  else if (!document.getElementById("detail-drawer").classList.contains("hidden")) closeDrawer();
+  else if (!document.getElementById("project-drawer").classList.contains("hidden")) closeDrawer();
 });
 
 document.getElementById("wg-close").addEventListener("click", closeWgModal);
@@ -1560,5 +1988,5 @@ document.getElementById("new-project-form").addEventListener("submit", async (e)
 });
 
 // Sync initial sidebar active tab when opened via ?view=signals
-document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.view === state.view));
+document.querySelectorAll(".nav-btn").forEach((x) => x.classList.toggle("active", x.dataset.view === state.view));
 loadDashboard();

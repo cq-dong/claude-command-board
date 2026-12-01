@@ -3,173 +3,180 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Claude Command Board · 项目与 Agent 指挥台</title>
+  <title>Claude 工作看板 · 对话项目与进展追踪</title>
   <link rel="stylesheet" href="./app.css" />
 </head>
 <body>
-  <div class="workspace">
+  <div class="shell">
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <rect x="3" y="3" width="8" height="8" rx="2.2" fill="currentColor" opacity="0.95"/>
-            <rect x="13" y="3" width="8" height="5" rx="2" fill="currentColor" opacity="0.55"/>
-            <rect x="13" y="10" width="8" height="11" rx="2.2" fill="currentColor" opacity="0.95"/>
-            <rect x="3" y="13" width="8" height="8" rx="2.2" fill="currentColor" opacity="0.55"/>
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="5" height="16" rx="1.6" fill="currentColor" opacity="0.95"/>
+            <rect x="9.5" y="4" width="5" height="11" rx="1.6" fill="currentColor" opacity="0.68"/>
+            <rect x="16" y="4" width="5" height="14" rx="1.6" fill="currentColor" opacity="0.95"/>
           </svg>
         </div>
         <div>
-          <div class="brand-title">Claude Board</div>
-          <div class="brand-sub">Command Center</div>
+          <div class="brand-name">Claude 工作看板</div>
+          <div class="brand-desc">对话自动整理 · 进度一目了然</div>
         </div>
       </div>
 
-      <div class="mode-pill" id="mode-pill">
-        <span class="dot"></span>
-        <span id="mode-pill-text">正在加载...</span>
+      <div class="sync-pill" id="mode-pill">
+        <span class="sync-dot"></span>
+        <span id="mode-pill-text">正在读取最近对话...</span>
       </div>
 
-      <div class="nav-section-label">工作视图</div>
-      <nav class="nav-list">
-        <button class="nav-item active" data-view="kanban">
-          <span>项目看板</span>
-          <span class="nav-count" id="nav-count-projects">0</span>
+      <div class="side-group-title">工作台</div>
+      <nav class="nav">
+        <button class="nav-btn active" data-view="kanban">
+          <span class="nav-label">项目进展看板</span>
+          <span class="nav-badge" id="nav-count-projects">0</span>
         </button>
-        <button class="nav-item" data-view="list">
-          <span>项目清单</span>
-          <span class="nav-count" id="nav-count-dirty">0 脏</span>
+        <button class="nav-btn" data-view="todos">
+          <span class="nav-label">待继续事项</span>
+          <span class="nav-badge warn" id="nav-count-open">0</span>
         </button>
-        <button class="nav-item" data-view="signals">
-          <span>微信信号收件箱</span>
-          <span class="nav-count accent" id="badge-signals">0</span>
+        <button class="nav-btn" data-view="recent">
+          <span class="nav-label">最近聊了什么</span>
+          <span class="nav-badge" id="nav-count-chats">0</span>
         </button>
-        <button class="nav-item" data-view="plans">
-          <span>Claude 计划与任务</span>
-          <span class="nav-count" id="badge-plans">0</span>
+        <button class="nav-btn" data-view="signals">
+          <span class="nav-label">微信群待办</span>
+          <span class="nav-badge accent" id="badge-signals">0</span>
         </button>
       </nav>
 
-      <div class="nav-section-label">快捷筛选</div>
-      <div class="quick-filters" id="quick-filters">
-        <button class="qf-btn active" data-qf="all">全部项目</button>
-        <button class="qf-btn" data-qf="urgent">紧急与高优</button>
-        <button class="qf-btn" data-qf="blocked">阻塞中</button>
-        <button class="qf-btn" data-qf="dirty">Git 有未提交</button>
+      <div class="side-group-title">快速过滤</div>
+      <div class="filter-chips" id="quick-filters">
+        <button class="chip active" data-qf="claude">仅看 Claude 对话项目</button>
+        <button class="chip" data-qf="open">还有未完成事项</button>
+        <button class="chip" data-qf="done">已全部完成</button>
+        <button class="chip" data-qf="all">全部本地项目</button>
       </div>
 
-      <div class="sidebar-footer">
-        <button id="btn-rescan" class="side-btn">重新扫描本地源</button>
-        <button id="btn-new-project" class="side-btn primary">+ 新建追踪项目</button>
+      <div class="side-bottom">
+        <a class="side-action subtle" href="/wechat" target="_blank" rel="noopener">打开微信群完整看板 ↗</a>
+        <button id="btn-rescan" class="side-action">刷新最近对话</button>
+        <button id="btn-new-project" class="side-action primary">+ 新建项目卡片</button>
       </div>
     </aside>
 
-    <div class="main-area">
-      <header class="topbar">
-        <div>
-          <h1 id="view-title">项目看板</h1>
-          <p class="subtitle" id="mode-subtitle">拖拽卡片切换状态 · 点击项目查看详情、管理任务或生成 Claude 启动 Prompt</p>
+    <div class="content">
+      <header class="header">
+        <div class="header-left">
+          <h1 id="view-title">项目进展看板</h1>
+          <p id="view-subtitle">自动整理你最近和 Claude 聊过的事情 · 直接勾选已完成或拖拽调整进度</p>
         </div>
-        <div class="top-actions">
-          <div class="search-wrap">
-            <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <div class="header-right">
+          <div class="search-box">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
             </svg>
-            <input id="search-input" class="input search" type="search" placeholder="搜索项目、分支、标签或任务..." />
+            <input id="search-input" type="search" placeholder="搜项目名、最近聊的内容、待办事项..." />
           </div>
+          <button id="btn-top-refresh" class="btn">刷新</button>
           <button id="btn-top-new" class="btn btn-primary">+ 新建项目</button>
         </div>
       </header>
 
       <div id="offline-banner" class="banner hidden"></div>
 
-      <section class="stats-grid" id="stats-grid"></section>
+      <section class="summary-strip" id="stats-grid"></section>
 
       <main id="view-container"></main>
     </div>
   </div>
 
-  <!-- Project Detail Drawer -->
+  <!-- 项目详情抽屉 -->
   <aside class="drawer hidden" id="project-drawer" aria-hidden="true">
-    <div class="drawer-backdrop" id="drawer-backdrop"></div>
-    <div class="drawer-panel">
-      <div class="drawer-head">
+    <div class="drawer-mask" id="drawer-backdrop"></div>
+    <div class="drawer-sheet">
+      <div class="drawer-header">
         <div>
-          <h2 id="drawer-title">项目详情</h2>
-          <div class="drawer-sub" id="drawer-sub"></div>
+          <h2 id="drawer-title">项目进展详情</h2>
+          <div class="drawer-meta" id="drawer-sub"></div>
         </div>
-        <button class="btn-icon" id="drawer-close" aria-label="关闭">✕</button>
+        <button class="icon-btn" id="drawer-close" aria-label="关闭">✕</button>
       </div>
-      <div class="drawer-body" id="drawer-body"></div>
+      <div class="drawer-content" id="drawer-body"></div>
     </div>
   </aside>
 
-  <!-- New Project Modal -->
+  <!-- 新建项目弹窗 -->
   <div class="modal hidden" id="project-modal" aria-hidden="true">
-    <div class="modal-card">
-      <div class="drawer-head">
-        <h3>新建追踪项目</h3>
-        <button class="btn-icon" id="modal-close" aria-label="关闭">✕</button>
+    <div class="modal-box">
+      <div class="drawer-header">
+        <h3>新建项目卡片</h3>
+        <button class="icon-btn" id="modal-close" aria-label="关闭">✕</button>
       </div>
-      <form id="new-project-form" class="form-stack">
-        <label>项目名称 *<input name="name" class="input" required placeholder="例如：claude-command-board" /></label>
-        <label>本地仓库路径（可选）<input name="repo_path" class="input" placeholder="/path/to/repo" /></label>
-        <div class="form-row">
-          <label>状态
-            <select name="status" class="input">
-              <option value="active">进行中 (active)</option>
-              <option value="backlog">规划中 (backlog)</option>
-              <option value="blocked">阻塞中 (blocked)</option>
-              <option value="done">已完成 (done)</option>
+      <form id="new-project-form" class="form">
+        <label>项目名称 *
+          <input name="name" class="field" required placeholder="例如：Q4 市场推广方案 / 毕业论文修改" />
+        </label>
+        <div class="form-grid">
+          <label>当前阶段
+            <select name="status" class="field">
+              <option value="active">正在推进</option>
+              <option value="backlog">待继续做</option>
+              <option value="done">已完成</option>
             </select>
           </label>
-          <label>优先级
-            <select name="priority" class="input">
-              <option value="medium">中 (medium)</option>
-              <option value="high">高 (high)</option>
-              <option value="urgent">紧急 (urgent)</option>
-              <option value="low">低 (low)</option>
+          <label>重要程度
+            <select name="priority" class="field">
+              <option value="medium">常规</option>
+              <option value="high">重点</option>
+              <option value="urgent">紧急</option>
+              <option value="low">随时</option>
             </select>
           </label>
         </div>
-        <div class="form-row">
-          <label>截止日期<input name="due_date" type="date" class="input" /></label>
-          <label>标签（逗号分隔）<input name="tags" class="input" placeholder="MCP, Agent, Demo" /></label>
+        <div class="form-grid">
+          <label>计划完成日期
+            <input name="due_date" type="date" class="field" />
+          </label>
+          <label>标签（逗号分隔）
+            <input name="tags" class="field" placeholder="周报, 调研, 客户" />
+          </label>
         </div>
-        <label>项目备注<textarea name="notes" class="input" rows="3" placeholder="当前目标、里程碑或阻塞原因"></textarea></label>
-        <div class="modal-actions">
+        <label>项目目标 / 当前做到哪一步了
+          <textarea name="notes" class="field" rows="3" placeholder="用一句大白话写清这件事要达成什么结果，方便下次继续"></textarea>
+        </label>
+        <div class="modal-footer">
           <button type="button" class="btn" id="modal-cancel">取消</button>
-          <button type="submit" class="btn btn-primary">创建项目</button>
+          <button type="submit" class="btn btn-primary">保存到看板</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- WeChat Group Manager Modal -->
+  <!-- 微信追踪群管理弹窗 -->
   <div class="modal hidden" id="wechat-groups-modal" aria-hidden="true">
-    <div class="modal-card modal-wide">
-      <div class="drawer-head">
+    <div class="modal-box modal-wide">
+      <div class="drawer-header">
         <div>
-          <h3>管理微信追踪群聊</h3>
-          <div class="drawer-sub">可勾选任意群聊、修改归属项目，或点击「一键追踪全部活跃群」自动纳管</div>
+          <h3>选择要追踪的微信群</h3>
+          <div class="drawer-meta">勾选需要每天自动汇总待办的工作群，保存后会立即同步最新消息</div>
         </div>
-        <button class="btn-icon" id="wg-close" aria-label="关闭">✕</button>
+        <button class="icon-btn" id="wg-close" aria-label="关闭">✕</button>
       </div>
       <div class="wg-body">
         <div id="wg-status" class="wg-status hidden"></div>
         <div class="wg-toolbar">
-          <input id="wg-search" class="input" style="max-width:260px;" type="search" placeholder="筛选群名或项目..." />
-          <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <button type="button" class="btn btn-sm" id="wg-discover">重新扫描全部微信群</button>
-            <button type="button" class="btn btn-sm" id="wg-select-all">全选当前列表</button>
-            <button type="button" class="btn btn-sm" id="wg-track-all-now">一键追踪全部活跃群并刷新</button>
+          <input id="wg-search" class="field" style="max-width:260px;" type="search" placeholder="搜索群名..." />
+          <div class="wg-toolbar-btns">
+            <button type="button" class="btn btn-sm" id="wg-discover">重新扫描微信群</button>
+            <button type="button" class="btn btn-sm" id="wg-select-all">全选当前</button>
+            <button type="button" class="btn btn-sm" id="wg-track-all-now">一键追踪全部活跃群</button>
           </div>
         </div>
         <div id="wg-list" class="wg-list"></div>
         <div class="wg-footer">
-          <span id="wg-summary" style="font-size:12px;color:var(--muted);">已选择 0 个群</span>
-          <div style="display:flex;gap:8px;">
+          <span id="wg-summary" class="muted">已选择 0 个群</span>
+          <div class="wg-toolbar-btns">
             <button type="button" class="btn" id="wg-cancel">取消</button>
-            <button type="button" class="btn btn-primary" id="wg-save">保存并刷新微信数据</button>
+            <button type="button" class="btn btn-primary" id="wg-save">保存并同步</button>
           </div>
         </div>
       </div>

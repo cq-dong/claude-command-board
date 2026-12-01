@@ -80,9 +80,23 @@ class BoardStore:
                 );
                 """
             )
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(projects)").fetchall()}
+            if "chat_digest_json" not in cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN chat_digest_json TEXT NOT NULL DEFAULT '{}'")
             conn.commit()
 
     def _project_from_row(self, row: sqlite3.Row, tasks: list[dict[str, Any]]) -> dict[str, Any]:
+        raw_digest = "{}"
+        if "chat_digest_json" in row.keys():
+            raw_digest = row["chat_digest_json"] or "{}"
+        try:
+            chat_digest = json.loads(raw_digest)
+            if not isinstance(chat_digest, dict):
+                chat_digest = {}
+        except json.JSONDecodeError:
+            chat_digest = {}
+        done_tasks = sum(1 for t in tasks if t["status"] == "done")
+        open_tasks = sum(1 for t in tasks if t["status"] != "done")
         return {
             "id": row["id"],
             "name": row["name"],
@@ -96,6 +110,7 @@ class BoardStore:
             "claude_sessions": int(row["claude_sessions"] or 0),
             "claude_last_active": row["claude_last_active"] or "",
             "claude_plans": json.loads(row["claude_plans_json"] or "[]"),
+            "chat_digest": chat_digest,
             "git_branch": row["git_branch"] or "",
             "git_dirty": int(row["git_dirty"] or 0),
             "git_last_commit": row["git_last_commit"] or "",
@@ -104,7 +119,8 @@ class BoardStore:
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
             "tasks": tasks,
-            "open_tasks": sum(1 for t in tasks if t["status"] != "done"),
+            "open_tasks": open_tasks,
+            "done_tasks": done_tasks,
         }
 
     def list_projects(self) -> list[dict[str, Any]]:
@@ -229,11 +245,14 @@ class BoardStore:
                 if not repo_path:
                     continue
                 existing = conn.execute("SELECT id FROM projects WHERE repo_path=?", (repo_path,)).fetchone()
+                digest = item.get("chat_digest") if isinstance(item.get("chat_digest"), dict) else {}
+                digest_json = json.dumps(digest, ensure_ascii=False)
                 if existing:
                     conn.execute(
                         """
                         UPDATE projects SET
                             claude_sessions=?, claude_last_active=?, claude_plans_json=?,
+                            chat_digest_json=?,
                             git_branch=?, git_dirty=?, git_last_commit=?,
                             has_claude_md=?, has_agents_md=?, updated_at=?
                         WHERE id=?
@@ -242,6 +261,7 @@ class BoardStore:
                             int(item.get("claude_sessions") or 0),
                             str(item.get("claude_last_active") or ""),
                             json.dumps(item.get("claude_plans") or [], ensure_ascii=False),
+                            digest_json,
                             str(item.get("git_branch") or ""),
                             int(item.get("git_dirty") or 0),
                             str(item.get("git_last_commit") or ""),
@@ -251,6 +271,7 @@ class BoardStore:
                             existing["id"],
                         ),
                     )
+                    pid = existing["id"]
                     updated += 1
                 else:
                     pid = f"proj_{uuid.uuid4().hex[:10]}"
@@ -260,9 +281,10 @@ class BoardStore:
                         """
                         INSERT INTO projects (
                             id, name, repo_path, status, priority, due_date, tags_json, notes, source,
-                            claude_sessions, claude_last_active, claude_plans_json, git_branch, git_dirty,
-                            git_last_commit, has_claude_md, has_agents_md, created_at, updated_at
-                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                            claude_sessions, claude_last_active, claude_plans_json, chat_digest_json,
+                            git_branch, git_dirty, git_last_commit, has_claude_md, has_agents_md,
+                            created_at, updated_at
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                         """,
                         (
                             pid,
@@ -277,6 +299,7 @@ class BoardStore:
                             int(item.get("claude_sessions") or 0),
                             str(item.get("claude_last_active") or ""),
                             json.dumps(item.get("claude_plans") or [], ensure_ascii=False),
+                            digest_json,
                             str(item.get("git_branch") or ""),
                             int(item.get("git_dirty") or 0),
                             str(item.get("git_last_commit") or ""),
@@ -287,6 +310,29 @@ class BoardStore:
                         ),
                     )
                     added += 1
+                # Sync extracted Claude conversation tasks if not yet tracked (preserve manual edits)
+                extracted = digest.get("extracted_tasks") or []
+                if extracted:
+                    existing_titles = {
+                        r["title"]
+                        for r in conn.execute("SELECT title FROM tasks WHERE project_id=?", (pid,)).fetchall()
+                    }
+                    for td in extracted[:25]:
+                        title = str(td.get("title") or "").strip()
+                        if not title or title in existing_titles:
+                            continue
+                        st = str(td.get("status") or "todo")
+                        if st not in TASK_STATUSES:
+                            st = "todo"
+                        tid = f"task_{uuid.uuid4().hex[:10]}"
+                        conn.execute(
+                            """
+                            INSERT INTO tasks (id, project_id, title, status, priority, due_date, notes, source_signal_uid, created_at, updated_at)
+                            VALUES (?,?,?,?,?,?,?,?,?,?)
+                            """,
+                            (tid, pid, title, st, "medium", "", "自动从 Claude 对话提取", "claude_auto", now, now),
+                        )
+                        existing_titles.add(title)
             conn.commit()
         return {"added": added, "updated": updated}
 
@@ -388,37 +434,39 @@ class BoardStore:
         proj = self.get_project(project_id)
         if not proj:
             raise KeyError("项目不存在")
+        digest = proj.get("chat_digest") or {}
         open_tasks = [t for t in proj["tasks"] if t["status"] != "done"]
+        done_tasks = [t for t in proj["tasks"] if t["status"] == "done"]
         task_lines = "\n".join(
-            f"- [{t['status']}] ({t['priority']}) {t['title']}" + (f" · DDL {t['due_date']}" if t["due_date"] else "")
+            f"- {t['title']}" + (f"（截止 {t['due_date']}）" if t["due_date"] else "")
             for t in open_tasks[:8]
-        ) or "- 暂无未完成任务，先核对最新代码与计划再定义下一步。"
+        ) or "- 暂无待办项，请先帮我梳理下一步需要推进的事情。"
+        done_lines = "\n".join(f"- {t['title']}" for t in done_tasks[:6])
         signal_lines = "\n".join(
-            f"- [{s.get('kind')}] ({s.get('group')} · {s.get('sender')} · {s.get('sent_at_text')}): {s.get('excerpt')}"
+            f"- [{s.get('kind')}] {s.get('group')} · {s.get('sender')}：{s.get('excerpt')}"
             for s in (related_signals or [])[:5]
         )
         prompt_parts = [
-            f"你现在接手项目「{proj['name']}」，请按 prompt-craft 规范执行：",
+            f"请帮我接着推进「{proj['name']}」这个项目：",
             "",
-            "## 背景与当前状态",
-            f"- 仓库路径：{proj['repo_path'] or '（未绑定本地目录）'}",
-            f"- 看板状态：{proj['status']} · 优先级：{proj['priority']}" + (f" · 截止日期：{proj['due_date']}" if proj["due_date"] else ""),
-            f"- Git 分支：{proj['git_branch'] or '未知'}（未提交变更：{proj['git_dirty']} 个文件）",
-            f"- Claude 会话数：{proj['claude_sessions']} · 最近活跃：{proj['claude_last_active'] or '无'}",
-            f"- 项目备注：{proj['notes'] or '无'}",
+            "## 上次聊到哪里",
+            f"- 最近对话主题：{digest.get('latest_topic') or proj['notes'] or '（查看工作目录上下文）'}",
+            f"- 上次阶段结论：{digest.get('latest_reply') or '暂无'}",
+            f"- 最近更新时间：{proj['claude_last_active'] or '刚刚'}",
             "",
-            "## 当前未完成任务",
+            "## 还没做完 / 需要继续做的事项",
             task_lines,
         ]
+        if done_lines:
+            prompt_parts.extend(["", "## 已经完成的事项（供参考，勿重复做）", done_lines])
         if signal_lines:
-            prompt_parts.extend(["", "## 关联微信群最新信号（待处理）", signal_lines])
+            prompt_parts.extend(["", "## 微信群里刚提到的相关事项", signal_lines])
         prompt_parts.extend(
             [
                 "",
-                "## 执行约束与验收标准",
-                "1. 先只读核查项目文档、Git 状态和现有测试，不猜测未读代码。",
-                "2. 如遇到范围/架构歧义，先列出关键决策点与推荐选项再动手。",
-                "3. 每次代码改动必须附带可复现的验证命令与实际输出结果。",
+                "## 请帮我做两件事",
+                "1. 先简要告诉我当前进度和最重要的一件下一步动作；",
+                "2. 然后直接帮我把第一条未完成事项推进下去。",
             ]
         )
         return "\n".join(prompt_parts)

@@ -113,7 +113,8 @@ class ClaudeCommandBoardTests(unittest.TestCase):
                 base = f"http://127.0.0.1:{port}"
                 with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
                     html = resp.read().decode("utf-8")
-                    self.assertIn("Claude Command Board", html)
+                    self.assertIn("Claude", html)
+                    self.assertIn("view-container", html)
 
                 code, dash = http_json(f"{base}/api/dashboard")
                 self.assertEqual(code, 200)
@@ -146,7 +147,7 @@ class ClaudeCommandBoardTests(unittest.TestCase):
                 code, prompt_resp = http_json(f"{base}/api/projects/{pid}/prompt")
                 self.assertEqual(code, 200)
                 self.assertIn("api-test-proj", prompt_resp["prompt"])
-                self.assertIn("prompt-craft", prompt_resp["prompt"])
+                self.assertIn("还没做完", prompt_resp["prompt"])
 
                 code, deleted = http_json(f"{base}/api/projects/{pid}", method="DELETE")
                 self.assertEqual(code, 200)
@@ -168,6 +169,26 @@ class ClaudeCommandBoardTests(unittest.TestCase):
                 code, ref = http_json(f"{base}/api/wechat/refresh", method="POST", payload={"days": 7, "track_all": True})
                 self.assertEqual(code, 200)
                 self.assertTrue(ref["ok"])
+
+                code, dash2 = http_json(f"{base}/api/dashboard")
+                self.assertEqual(code, 200)
+                self.assertGreaterEqual(len(dash2["signals"].get("events", [])), 2)
+                ev_id = dash2["signals"]["events"][0]["event_id"]
+                code, upd = http_json(
+                    f"{base}/api/wechat/events/{ev_id}",
+                    method="PATCH",
+                    payload={"status": "resolved", "note": "测试跟进完成"},
+                )
+                self.assertEqual(code, 200)
+                self.assertEqual(upd["status"], "resolved")
+
+                code, prom = http_json(
+                    f"{base}/api/wechat/events/promote",
+                    method="POST",
+                    payload={"event_id": ev_id, "project_id": dash2["projects"][0]["id"]},
+                )
+                self.assertEqual(code, 201)
+                self.assertIn("微信事件", prom["task"]["title"])
 
                 exported = app.export_offline_html(Path(tmp) / "offline.html")
                 self.assertTrue(exported.exists())

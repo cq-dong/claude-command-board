@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import sqlite3
 import subprocess
 import time
@@ -13,12 +14,162 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Asia/Shanghai")
+NOISE_EXACT = {
+    "继续", "好的", "收到", "好", "嗯", "?", "？", "ok", "yes", "no",
+    "你是什么模型", "你是哪个模型", "你是谁", "你是会", "恢复服务", "回复服务",
+}
+NOISE_PREFIXES = (
+    "你是什么模型", "你是哪个模型", "只回答", "reply with",
+    "[request interrupted", "我是 gemini", "我是 claude", "我是 chatgpt",
+)
+IGNORED_PATH_PARTS = (
+    "AionUi/aionui/conversations",
+    "/.cloudcli/",
+)
 
 
 def _fmt_ts(ts: float | int | None) -> str:
     if not ts:
         return ""
     return datetime.fromtimestamp(float(ts), TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def _clean_text(text: str) -> str:
+    text = re.sub(r"```[\s\S]*?```", " ", text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]+\)", " ", text)
+    text = re.sub(r"\*\*|\*|`|#+", "", text)
+    return " ".join(text.split()).strip()
+
+
+def _is_noise_message(text: str) -> bool:
+    s = text.strip()
+    if len(s) < 4:
+        return True
+    if s.startswith("<") or s.startswith("/"):
+        return True
+    low = s.lower()
+    if low in NOISE_EXACT or low.startswith(NOISE_PREFIXES):
+        return True
+    return False
+
+
+def _extract_text_content(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                t = block.get("text")
+                if isinstance(t, str) and t.strip():
+                    parts.append(t)
+        return "\n".join(parts)
+    return ""
+
+
+def _inspect_session_digest(jsonl_path: Path) -> dict[str, Any]:
+    """Read a Claude session JSONL to extract cwd, conversation topic, latest conclusion, and tasks."""
+    cwd = ""
+    branch = ""
+    user_asks: list[str] = []
+    last_reply = ""
+    latest_todowrite: list[dict[str, Any]] | None = None
+    task_ops: dict[str, dict[str, str]] = {}
+    task_seq = 0
+
+    try:
+        with jsonl_path.open("r", encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or not line.startswith("{"):
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not cwd and isinstance(obj.get("cwd"), str) and obj["cwd"]:
+                    cwd = obj["cwd"]
+                if not branch and isinstance(obj.get("gitBranch"), str) and obj["gitBranch"]:
+                    branch = obj["gitBranch"]
+                tp = obj.get("type")
+                if tp == "user":
+                    raw = _extract_text_content((obj.get("message") or {}).get("content", ""))
+                    cleaned = _clean_text(raw)
+                    if not _is_noise_message(cleaned):
+                        user_asks.append(cleaned[:140])
+                elif tp == "assistant":
+                    content = (obj.get("message") or {}).get("content", "")
+                    if isinstance(content, list):
+                        for block in content:
+                            if not isinstance(block, dict):
+                                continue
+                            btype = block.get("type")
+                            if btype == "text":
+                                cleaned = _clean_text(str(block.get("text") or ""))
+                                if len(cleaned) > 12 and not _is_noise_message(cleaned):
+                                    last_reply = cleaned[:220]
+                            elif btype == "tool_use":
+                                tool_name = block.get("name")
+                                inp = block.get("input") or {}
+                                if not isinstance(inp, dict):
+                                    continue
+                                if tool_name == "TodoWrite" and isinstance(inp.get("todos"), list):
+                                    latest_todowrite = inp["todos"]
+                                elif tool_name == "TaskCreate":
+                                    subj = _clean_text(str(inp.get("subject") or inp.get("title") or ""))
+                                    if subj:
+                                        task_seq += 1
+                                        task_ops[str(task_seq)] = {"title": subj[:110], "status": "pending"}
+                                elif tool_name == "TaskUpdate":
+                                    tid = str(inp.get("taskId") or "")
+                                    st = str(inp.get("status") or "")
+                                    if tid in task_ops and st:
+                                        task_ops[tid]["status"] = st
+                    elif isinstance(content, str):
+                        cleaned = _clean_text(content)
+                        if len(cleaned) > 12 and not _is_noise_message(cleaned):
+                            last_reply = cleaned[:220]
+    except OSError:
+        pass
+
+    todos: list[dict[str, str]] = []
+    seen_titles: set[str] = set()
+    if latest_todowrite:
+        for item in latest_todowrite:
+            if not isinstance(item, dict):
+                continue
+            title = _clean_text(str(item.get("content") or ""))[:110]
+            st = str(item.get("status") or "pending").lower()
+            if title and title not in seen_titles:
+                seen_titles.add(title)
+                todos.append({"title": title, "status": "done" if st == "completed" else ("in_progress" if st == "in_progress" else "todo")})
+    for item in task_ops.values():
+        title = item["title"]
+        st = item["status"].lower()
+        if title and title not in seen_titles:
+            seen_titles.add(title)
+            todos.append({"title": title, "status": "done" if st == "completed" else ("in_progress" if st == "in_progress" else "todo")})
+
+    mtime = 0.0
+    try:
+        mtime = jsonl_path.stat().st_mtime
+    except OSError:
+        pass
+
+    topic = user_asks[0] if user_asks else ""
+    latest_ask = user_asks[-1] if user_asks else ""
+    return {
+        "session_id": jsonl_path.stem,
+        "cwd": cwd,
+        "gitBranch": branch,
+        "mtime": mtime,
+        "time_text": _fmt_ts(mtime),
+        "topic": topic,
+        "latest_ask": latest_ask,
+        "latest_reply": last_reply,
+        "turns": len(user_asks),
+        "todos": todos,
+    }
 
 
 def _inspect_jsonl_metadata(jsonl_path: Path) -> dict[str, str]:
@@ -48,7 +199,7 @@ def _inspect_jsonl_metadata(jsonl_path: Path) -> dict[str, str]:
 
 
 def scan_claude_home(claude_dir: Path) -> dict[str, Any]:
-    """Scan ~/.claude/{projects,plans,tasks} metadata only (no private prompt text)."""
+    """Scan ~/.claude/{projects,plans,tasks} and build conversation progress digests per project."""
     projects_by_cwd: dict[str, dict[str, Any]] = {}
     plans: list[dict[str, Any]] = []
     tasks_summary: list[dict[str, Any]] = []
@@ -63,18 +214,61 @@ def scan_claude_home(claude_dir: Path) -> dict[str, Any]:
                 continue
             cwd = ""
             branch = ""
-            for jf in jsonl_files[:5]:
-                meta = _inspect_jsonl_metadata(jf)
-                if meta.get("cwd"):
-                    cwd = meta["cwd"]
-                if meta.get("gitBranch") and not branch:
-                    branch = meta["gitBranch"]
-                if cwd:
-                    break
+            digests: list[dict[str, Any]] = []
+            merged_todos: dict[str, str] = {}
+            for jf in jsonl_files[:8]:
+                dig = _inspect_session_digest(jf)
+                if dig.get("cwd") and not cwd:
+                    cwd = dig["cwd"]
+                if dig.get("gitBranch") and not branch:
+                    branch = dig["gitBranch"]
+                for td in dig["todos"]:
+                    if td["title"] not in merged_todos:
+                        merged_todos[td["title"]] = td["status"]
+                if dig["topic"] or dig["latest_reply"] or dig["todos"]:
+                    digests.append(dig)
+            if not cwd:
+                for jf in jsonl_files[:5]:
+                    meta = _inspect_jsonl_metadata(jf)
+                    if meta.get("cwd"):
+                        cwd = meta["cwd"]
+                        break
             if not cwd:
                 continue
             resolved_cwd = str(Path(cwd).expanduser())
+            if any(part in resolved_cwd for part in IGNORED_PATH_PARTS) or resolved_cwd in ("/tmp", "/"):
+                continue
             newest_mtime = jsonl_files[0].stat().st_mtime
+            primary = next((d for d in digests if d["topic"]), digests[0] if digests else None)
+            recent_sessions = [
+                {
+                    "id": d["session_id"],
+                    "time": d["time_text"],
+                    "topic": d["topic"] or d["latest_reply"][:60],
+                    "latest_ask": d["latest_ask"],
+                    "latest_reply": d["latest_reply"],
+                    "turns": d["turns"],
+                }
+                for d in digests[:6]
+            ]
+            todo_list = [{"title": title, "status": st} for title, st in merged_todos.items()]
+            done_cnt = sum(1 for x in todo_list if x["status"] == "done")
+            open_cnt = len(todo_list) - done_cnt
+            inferred_status = "active"
+            if todo_list and open_cnt == 0:
+                inferred_status = "done"
+            elif not todo_list and (time.time() - newest_mtime) > 14 * 86400:
+                inferred_status = "backlog"
+
+            chat_digest = {
+                "latest_topic": primary["topic"] if primary else "",
+                "latest_ask": primary["latest_ask"] if primary else "",
+                "latest_reply": primary["latest_reply"] if primary else "",
+                "sessions": recent_sessions,
+                "extracted_tasks": todo_list,
+                "done_count": done_cnt,
+                "open_count": open_cnt,
+            }
             entry = projects_by_cwd.get(resolved_cwd)
             if not entry:
                 projects_by_cwd[resolved_cwd] = {
@@ -85,12 +279,16 @@ def scan_claude_home(claude_dir: Path) -> dict[str, Any]:
                     "claude_last_ts": newest_mtime,
                     "git_branch": branch,
                     "source": "claude",
+                    "status": inferred_status,
+                    "chat_digest": chat_digest,
                 }
             else:
                 entry["claude_sessions"] += len(jsonl_files)
                 if newest_mtime > entry["claude_last_ts"]:
                     entry["claude_last_ts"] = newest_mtime
                     entry["claude_last_active"] = _fmt_ts(newest_mtime)
+                    entry["chat_digest"] = chat_digest
+                    entry["status"] = inferred_status
                 if branch and not entry["git_branch"]:
                     entry["git_branch"] = branch
 
@@ -226,7 +424,7 @@ def scan_workspaces(workspace_dirs: list[Path], claude_dir: Path) -> dict[str, A
 def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
     """Read signals, per-group counts, status metadata, and cached room list from wechat-sync-kit."""
     if not signals_path:
-        return {"enabled": False, "source": "", "root": "", "health": "未接入", "projects": [], "rooms_cache": [], "my_interactions": [], "items": []}
+        return {"enabled": False, "source": "", "root": "", "health": "未接入", "projects": [], "events": [], "rooms_cache": [], "my_interactions": [], "items": []}
     p = signals_path.expanduser().resolve()
     if p.is_dir():
         if (p / "signals.json").is_file():
@@ -234,7 +432,7 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
         elif (p / "project.db").is_file():
             p = p / "project.db"
     if not p.is_file():
-        return {"enabled": False, "source": str(p), "root": str(p.parent), "health": "文件不存在", "projects": [], "rooms_cache": [], "my_interactions": [], "items": []}
+        return {"enabled": False, "source": str(p), "root": str(p.parent), "health": "文件不存在", "projects": [], "events": [], "rooms_cache": [], "my_interactions": [], "items": []}
 
     root_dir = p.parent
     rooms_cache: list[dict[str, Any]] = []
@@ -281,6 +479,7 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
                         "wal_fallbacks": sig_data.get("wal_fallbacks", 0),
                         "seconds": sig_data.get("seconds", 0),
                         "projects": sig_data.get("projects", []),
+                        "events": sig_data.get("events", []),
                         "my_interactions": sig_data.get("my_interactions", []),
                         "rooms_cache": rooms_cache,
                         "items": sig_data.get("items", []),
@@ -311,12 +510,13 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
                 "wal_fallbacks": data.get("wal_fallbacks", 0),
                 "seconds": data.get("seconds", 0),
                 "projects": data.get("projects", []),
+                "events": data.get("events", []),
                 "my_interactions": data.get("my_interactions", []),
                 "rooms_cache": rooms_cache,
                 "items": data.get("items", []),
             }
         except (OSError, json.JSONDecodeError) as exc:
-            return {"enabled": False, "source": str(p), "root": str(root_dir), "health": f"读取失败: {exc}", "projects": [], "rooms_cache": rooms_cache, "my_interactions": [], "items": []}
+            return {"enabled": False, "source": str(p), "root": str(root_dir), "health": f"读取失败: {exc}", "projects": [], "events": [], "rooms_cache": rooms_cache, "my_interactions": [], "items": []}
 
     if p.suffix == ".db":
         projects_cfg = root_dir / "projects.json"
@@ -401,6 +601,8 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
                 "wal_fallbacks": int(status_meta.get("wal_fallbacks") or 0),
                 "seconds": status_meta.get("seconds") or 0,
                 "projects": project_rows,
+                "events": [],
+                "my_interactions": [],
                 "rooms_cache": rooms_cache,
                 "items": items,
             }
@@ -524,6 +726,16 @@ def build_demo_dataset() -> dict[str, Any]:
                 "relevance": {"score": 88, "level": "高相关", "tier": "high", "reasons": ["我发言 11 次", "@我/全体 4 次", "待复核事项 2 条", "24h 内活跃"]},
                 "topics": ["支付回调", "沙箱环境", "投放预算", "落地页"],
                 "summary": "近 7 天共 192 条消息（11 人参与）；热词：支付回调、沙箱环境、投放预算、落地页；我发言 11 条 / 提及我 4 条；含 2 条待复核事项。",
+                "digest": {
+                    "discussion_summary": "本周群内聚焦两件事：一是支付沙箱回调偶发丢失导致联调阻塞，林产品已 @ 我方负责人排查；二是落地页埋点字段需要研发在今天下班前定稿。",
+                    "key_points": [
+                        "沙箱 Webhook 回调接口暂无事件回传，林产品已点名排查。",
+                        "我已回复今天下午先抓回调日志定位根因。",
+                        "陈运营同步要求下班前确认落地页埋点字段并更新文档。",
+                    ],
+                    "relevance_note": "我直接被 @ 负责回调排查且已认领，属于当前最高优先级技术阻塞。",
+                    "my_next_step": "抓沙箱回调日志定位证书/签名问题，同时把埋点字段文档发群确认。",
+                },
                 "top_speakers": [{"sender": "林产品", "count": 48, "is_self": False}, {"sender": "我", "count": 11, "is_self": True}, {"sender": "张运营", "count": 39, "is_self": False}],
                 "recent_messages": [
                     {"sent_at": now - 3600, "sent_at_text": _fmt_ts(now - 3600), "sender": "林产品", "is_self": False, "mentions_me": True, "text": "@我方负责人 支付回调接口阻塞了，沙箱环境暂时无法回传事件。"},
@@ -548,6 +760,15 @@ def build_demo_dataset() -> dict[str, Any]:
                 "relevance": {"score": 52, "level": "中相关", "tier": "medium", "reasons": ["我发言 3 次", "@我/全体 1 次", "待复核事项 1 条", "24h 内活跃"]},
                 "topics": ["验收报告", "演示链接", "客户反馈"],
                 "summary": "近 7 天共 94 条消息（7 人参与）；热词：验收报告、演示链接、客户反馈；我发言 3 条 / 提及我 1 条；含 1 条待复核事项。",
+                "digest": {
+                    "discussion_summary": "华东客户交付进入最终验收窗口，赵交付在群内通知周四 18:00 前必须把验收报告与演示链接打包交付客户方。",
+                    "key_points": [
+                        "交付物包含验收报告 PDF 与可访问的演示环境链接。",
+                        "截止时间锁定在本周四 18:00。",
+                    ],
+                    "relevance_note": "群内 @所有人 发布明确节点，需要研发侧提前确认演示环境稳定性。",
+                    "my_next_step": "周四中午前回归演示环境并把最新链接交由赵交付合入验收包。",
+                },
                 "top_speakers": [{"sender": "赵交付", "count": 32, "is_self": False}, {"sender": "我", "count": 3, "is_self": True}],
                 "recent_messages": [
                     {"sent_at": now - 7200, "sent_at_text": _fmt_ts(now - 7200), "sender": "赵交付", "is_self": False, "mentions_me": True, "text": "@所有人 验收报告与演示链接最晚周四 18:00 前提交给客户方。"},
@@ -557,6 +778,45 @@ def build_demo_dataset() -> dict[str, Any]:
                 ],
                 "latest_at": now - 7200,
                 "latest_text": _fmt_ts(now - 7200),
+            },
+        ],
+        "events": [
+            {
+                "event_id": "demo-ev-webhook",
+                "group_id": "10000000001@chatroom",
+                "group": "Q4 增长投放执行群",
+                "project": "Q4 增长与投放",
+                "title": "支付沙箱回调接口阻塞联调",
+                "category": "风险阻塞",
+                "status": "action_needed",
+                "priority": "urgent",
+                "relevance": "直接相关",
+                "owner": "林产品 / 我",
+                "due_text": "今天 18:00 前",
+                "summary": "沙箱环境暂时无法回传支付回调事件，林产品已 @ 我方负责人排查，我已回复今天下午先抓回调日志定位。",
+                "next_action": "抓取沙箱网关日志检查签名与证书，修复后在群内同步可联调时间。",
+                "timeline": [
+                    {"time": "12-01 09:12", "text": "我回复下午先抓回调日志定位。"},
+                    {"time": "12-01 09:30", "text": "林产品确认沙箱仍无回调事件，标记为阻塞项。"},
+                ],
+            },
+            {
+                "event_id": "demo-ev-accept",
+                "group_id": "10000000002@chatroom",
+                "group": "华东客户交付验收群",
+                "project": "华东客户交付",
+                "title": "华东客户验收报告与演示链接交付",
+                "category": "截止节点",
+                "status": "tracking",
+                "priority": "high",
+                "relevance": "我参与",
+                "owner": "赵交付",
+                "due_text": "周四 18:00",
+                "summary": "赵交付 @所有人 同步本周四 18:00 为最终交付截止点，需汇总验收报告与演示链接。",
+                "next_action": "周四中午前回归演示地址并同步给赵交付。",
+                "timeline": [
+                    {"time": "12-01 08:45", "text": "赵交付在群内宣布周四 18:00 最终截止时间。"},
+                ],
             },
         ],
         "my_interactions": [
