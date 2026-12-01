@@ -463,9 +463,22 @@ async function loadDashboard() {
   try {
     state.offline = false;
     state.data = await api("/api/dashboard");
-  } catch (_) {
-    state.offline = true;
-    state.data = loadOfflineData();
+  } catch (err) {
+    if (window.location.protocol === "file:" || window.__BOOTSTRAP_DATA__) {
+      state.offline = true;
+      state.data = loadOfflineData();
+    } else {
+      showToast(`本地服务连接失败：${err.message}，请稍候重试`);
+      if (!state.data) {
+        const banner = document.getElementById("offline-banner");
+        if (banner) {
+          banner.classList.remove("hidden");
+          banner.innerHTML = `<span>本地服务暂时不可达（<code>${esc(err.message)}</code>），不会切换演示数据。<button class="btn btn-sm" id="btn-retry-live" style="margin-left:8px;">重新连接</button></span>`;
+          banner.querySelector("#btn-retry-live")?.addEventListener("click", loadDashboard);
+        }
+      }
+      return;
+    }
   }
   render();
   if (state.activeProjectId) {
