@@ -3,44 +3,100 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Claude Command Board</title>
-  <link rel="stylesheet" href="/app.css" />
+  <title>Claude Command Board · 项目与 Agent 指挥台</title>
+  <link rel="stylesheet" href="./app.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
+  <div class="workspace">
+    <aside class="sidebar">
       <div class="brand">
-        <div class="brand-mark">CC</div>
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="3" width="8" height="8" rx="2.2" fill="currentColor" opacity="0.95"/>
+            <rect x="13" y="3" width="8" height="5" rx="2" fill="currentColor" opacity="0.55"/>
+            <rect x="13" y="10" width="8" height="11" rx="2.2" fill="currentColor" opacity="0.95"/>
+            <rect x="3" y="13" width="8" height="8" rx="2.2" fill="currentColor" opacity="0.55"/>
+          </svg>
+        </div>
         <div>
-          <h1>Claude Command Board</h1>
-          <p class="subtitle" id="mode-subtitle">本地优先项目与 Agent 协同总控台</p>
+          <div class="brand-title">Claude Board</div>
+          <div class="brand-sub">Command Center</div>
         </div>
       </div>
-      <div class="top-actions">
-        <input id="search-input" class="input search" type="search" placeholder="搜索项目、标签、分支或任务..." />
-        <button id="btn-rescan" class="btn">重新扫描</button>
-        <button id="btn-new-project" class="btn btn-primary">+ 新建项目</button>
+
+      <div class="mode-pill" id="mode-pill">
+        <span class="dot"></span>
+        <span id="mode-pill-text">正在加载...</span>
       </div>
-    </header>
 
-    <section class="stats-grid" id="stats-grid"></section>
+      <div class="nav-section-label">工作视图</div>
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="kanban">
+          <span>项目看板</span>
+          <span class="nav-count" id="nav-count-projects">0</span>
+        </button>
+        <button class="nav-item" data-view="list">
+          <span>项目清单</span>
+          <span class="nav-count" id="nav-count-dirty">0 脏</span>
+        </button>
+        <button class="nav-item" data-view="signals">
+          <span>微信信号收件箱</span>
+          <span class="nav-count accent" id="badge-signals">0</span>
+        </button>
+        <button class="nav-item" data-view="plans">
+          <span>Claude 计划与任务</span>
+          <span class="nav-count" id="badge-plans">0</span>
+        </button>
+      </nav>
 
-    <nav class="tabs">
-      <button class="tab active" data-view="kanban">项目看板</button>
-      <button class="tab" data-view="list">项目清单</button>
-      <button class="tab" data-view="signals">微信信号收件箱 <span class="badge" id="badge-signals">0</span></button>
-      <button class="tab" data-view="plans">Claude 计划与任务 <span class="badge" id="badge-plans">0</span></button>
-    </nav>
+      <div class="nav-section-label">快捷筛选</div>
+      <div class="quick-filters" id="quick-filters">
+        <button class="qf-btn active" data-qf="all">全部项目</button>
+        <button class="qf-btn" data-qf="urgent">紧急与高优</button>
+        <button class="qf-btn" data-qf="blocked">阻塞中</button>
+        <button class="qf-btn" data-qf="dirty">Git 有未提交</button>
+      </div>
 
-    <main id="view-container"></main>
+      <div class="sidebar-footer">
+        <button id="btn-rescan" class="side-btn">重新扫描本地源</button>
+        <button id="btn-new-project" class="side-btn primary">+ 新建追踪项目</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="view-title">项目看板</h1>
+          <p class="subtitle" id="mode-subtitle">拖拽卡片切换状态 · 点击项目查看详情、管理任务或生成 Claude 启动 Prompt</p>
+        </div>
+        <div class="top-actions">
+          <div class="search-wrap">
+            <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+            </svg>
+            <input id="search-input" class="input search" type="search" placeholder="搜索项目、分支、标签或任务..." />
+          </div>
+          <button id="btn-top-new" class="btn btn-primary">+ 新建项目</button>
+        </div>
+      </header>
+
+      <div id="offline-banner" class="banner hidden"></div>
+
+      <section class="stats-grid" id="stats-grid"></section>
+
+      <main id="view-container"></main>
+    </div>
   </div>
 
   <!-- Project Detail Drawer -->
-  <aside class="drawer hidden" id="project-drawer">
+  <aside class="drawer hidden" id="project-drawer" aria-hidden="true">
     <div class="drawer-backdrop" id="drawer-backdrop"></div>
     <div class="drawer-panel">
       <div class="drawer-head">
-        <h2 id="drawer-title">项目详情</h2>
+        <div>
+          <h2 id="drawer-title">项目详情</h2>
+          <div class="drawer-sub" id="drawer-sub"></div>
+        </div>
         <button class="btn-icon" id="drawer-close" aria-label="关闭">✕</button>
       </div>
       <div class="drawer-body" id="drawer-body"></div>
@@ -48,7 +104,7 @@
   </aside>
 
   <!-- New Project Modal -->
-  <div class="modal hidden" id="project-modal">
+  <div class="modal hidden" id="project-modal" aria-hidden="true">
     <div class="modal-card">
       <div class="drawer-head">
         <h3>新建追踪项目</h3>
@@ -89,6 +145,6 @@
   </div>
 
   <div class="toast hidden" id="toast"></div>
-  <script src="/app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>

@@ -126,6 +126,23 @@ class BoardApp:
         prompt = self.store.build_launch_prompt(project_id, matched or pending[:3])
         return {"project_id": project_id, "prompt": prompt}
 
+    def export_offline_html(self, out_path: Path) -> Path:
+        """Export a self-contained single-file HTML snapshot with inlined CSS, JS, and current dashboard data."""
+        html_src = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        css_src = (STATIC_DIR / "app.css").read_text(encoding="utf-8")
+        js_src = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        snapshot_json = json.dumps(self.get_dashboard(), ensure_ascii=False).replace("</", "<\\/")
+        bundled = html_src.replace(
+            '<link rel="stylesheet" href="./app.css" />',
+            f"<style>\n{css_src}\n</style>",
+        ).replace(
+            '<script src="./app.js"></script>',
+            f"<script>window.__BOOTSTRAP_DATA__ = {snapshot_json};</script>\n<script>\n{js_src}\n</script>",
+        )
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(bundled, encoding="utf-8")
+        return out_path
+
 
 def make_handler(app: BoardApp):
     class Handler(BaseHTTPRequestHandler):

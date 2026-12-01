@@ -38,6 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--db", default=None, help="SQLite board.db path (default: ~/.claude-board/board.db)")
     parser.add_argument("--demo", action="store_true", help="Run with synthetic privacy-free demo data")
     parser.add_argument("--open", action="store_true", help="Open the board in the default browser on start")
+    parser.add_argument("--export-html", default=None, help="Export a self-contained offline HTML board and exit")
     return parser
 
 
@@ -59,6 +60,10 @@ def main(argv: list[str] | None = None) -> int:
         wechat_signals_path=wechat_path,
         demo=args.demo,
     )
+    if args.export_html:
+        out = app.export_offline_html(Path(args.export_html).expanduser().resolve())
+        print(f"Exported standalone offline board -> {out}")
+        return 0
     httpd = create_server(app, host=args.host, port=args.port)
     url = f"http://{args.host}:{args.port}"
     print(f"Claude Command Board running at {url} (mode={'demo' if args.demo else 'live'})")

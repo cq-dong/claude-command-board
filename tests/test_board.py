@@ -148,6 +148,12 @@ class ClaudeCommandBoardTests(unittest.TestCase):
                 code, deleted = http_json(f"{base}/api/projects/{pid}", method="DELETE")
                 self.assertEqual(code, 200)
                 self.assertTrue(deleted["deleted"])
+
+                exported = app.export_offline_html(Path(tmp) / "offline.html")
+                self.assertTrue(exported.exists())
+                content = exported.read_text(encoding="utf-8")
+                self.assertIn("window.__BOOTSTRAP_DATA__", content)
+                self.assertNotIn('href="./app.css"', content)
             finally:
                 httpd.shutdown()
                 httpd.server_close()

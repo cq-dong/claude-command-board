@@ -40,6 +40,15 @@ claude-board \
 PYTHONPATH=src python3 -m claude_command_board.cli --demo --port 8765
 ```
 
+### 3. 导出单文件离线快照（可直接双击在 Chrome 打开）
+
+直接双击 `src/claude_command_board/static/index.html` 也会自动进入离线演示模式；若要把本机真实扫描结果打包成单文件离线 HTML：
+
+```bash
+claude-board --workspace ~/Desktop/Project --export-html /tmp/claude-board-snapshot.html
+open /tmp/claude-board-snapshot.html
+```
+
 ## 主要 REST API
 
 | 方法 | 路径 | 说明 |
