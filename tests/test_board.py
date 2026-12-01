@@ -43,8 +43,31 @@ class ClaudeCommandBoardTests(unittest.TestCase):
             claude_dir = root / ".claude"
             sess_dir = claude_dir / "projects" / "demo-service"
             sess_dir.mkdir(parents=True)
+            temp_noise_dir = claude_dir / "projects" / "claude-temp-noise-123"
+            temp_noise_dir.mkdir(parents=True)
+            (temp_noise_dir / "n1.jsonl").write_text(
+                json.dumps({"cwd": str(root / "claude-temp-noise-123"), "type": "user", "message": {"content": "临时目录"}}) + "\n",
+                encoding="utf-8",
+            )
+            session_lines = [
+                {
+                    "cwd": str(repo.resolve()),
+                    "gitBranch": "main",
+                    "type": "user",
+                    "message": {"content": "帮我重构支付回调接口并补单测，不要泄露 sk-secret1234567890abcdef"},
+                },
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [
+                            {"type": "tool_use", "name": "Edit", "input": {"file_path": str(repo / "src" / "callback.py")}},
+                            {"type": "text", "text": "已完成回调重构并补充 3 条回归单测，全部通过。"},
+                        ]
+                    },
+                },
+            ]
             (sess_dir / "s1.jsonl").write_text(
-                json.dumps({"cwd": str(repo.resolve()), "gitBranch": "main", "type": "user"}) + "\n",
+                "\n".join(json.dumps(x, ensure_ascii=False) for x in session_lines) + "\n",
                 encoding="utf-8",
             )
             plans_dir = claude_dir / "plans"
@@ -87,6 +110,16 @@ class ClaudeCommandBoardTests(unittest.TestCase):
             self.assertEqual(proj["claude_sessions"], 1)
             self.assertEqual(proj["git_dirty"], 1)
             self.assertTrue(proj["has_claude_md"])
+            digest = proj["chat_digest"]
+            self.assertNotIn("sk-secret1234567890abcdef", digest["latest_ask"])
+            self.assertIn("[已脱敏]", digest["latest_ask"])
+            self.assertIn("src/callback.py", digest["touched_files"])
+            self.assertGreaterEqual(len(digest["sessions"]), 1)
+            self.assertEqual(len(digest["sessions"][0]["exchanges"]), 1)
+            self.assertIn("已完成回调重构", digest["sessions"][0]["exchanges"][0]["reply"])
+            self.assertEqual(len(digest["recent_commits"]), 1)
+            self.assertEqual(digest["recent_commits"][0]["message"], "init")
+            self.assertTrue(any("dirty.txt" in item for item in digest["dirty_files"]))
             self.assertEqual(dash["stats"]["plans_count"], 1)
             self.assertEqual(dash["stats"]["pending_signals"], 1)
 

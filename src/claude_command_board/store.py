@@ -240,6 +240,14 @@ class BoardStore:
         added = 0
         updated = 0
         with contextlib.closing(self._connect()) as conn:
+            # Purge previously auto-scanned temp conversation directories (claude-temp-* / aionrs-temp-*)
+            conn.execute(
+                """
+                DELETE FROM projects
+                WHERE source != 'manual'
+                  AND (name LIKE 'claude-temp-%' OR name LIKE 'aionrs-temp-%' OR repo_path LIKE '%/AionUi/aionui/conversations/%')
+                """
+            )
             for item in discovered:
                 repo_path = str(item.get("repo_path") or "").strip()
                 if not repo_path:

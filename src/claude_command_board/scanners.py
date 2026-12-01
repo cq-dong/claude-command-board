@@ -21,10 +21,16 @@ NOISE_EXACT = {
 NOISE_PREFIXES = (
     "你是什么模型", "你是哪个模型", "只回答", "reply with",
     "[request interrupted", "我是 gemini", "我是 claude", "我是 chatgpt",
+    "this session is being continued from a previous conversation",
+    "another language model started to solve this problem",
 )
 IGNORED_PATH_PARTS = (
     "AionUi/aionui/conversations",
     "/.cloudcli/",
+)
+IGNORED_DIR_PREFIXES = (
+    "claude-temp-",
+    "aionrs-temp-",
 )
 
 
@@ -38,6 +44,10 @@ def _clean_text(text: str) -> str:
     text = re.sub(r"```[\s\S]*?```", " ", text)
     text = re.sub(r"!\[[^\]]*\]\([^)]+\)", " ", text)
     text = re.sub(r"\*\*|\*|`|#+", "", text)
+    # Redact inline tokens / bearer secrets that occasionally appear in chat logs
+    text = re.sub(r"\b(token|api[_-]?key|secret|password)\s*[:=]?\s*[A-Za-z0-9_\-]{12,}\b", r"\1 [已脱敏]", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bsk-[A-Za-z0-9_\-]{12,}\b", "[已脱敏密钥]", text)
+    text = re.sub(r"(密码|密钥|秘钥|口令)\s*[:：=]\s*[^\s，,。；;）)]{4,}", r"\1：[已脱敏]", text)
     return " ".join(text.split()).strip()
 
 
@@ -68,14 +78,18 @@ def _extract_text_content(content: Any) -> str:
 
 
 def _inspect_session_digest(jsonl_path: Path) -> dict[str, Any]:
-    """Read a Claude session JSONL to extract cwd, conversation topic, latest conclusion, and tasks."""
+    """Read a Claude session JSONL to extract cwd, conversation timeline, touched files, conclusions, and tasks."""
     cwd = ""
     branch = ""
     user_asks: list[str] = []
+    qa_exchanges: list[dict[str, str]] = []
+    pending_ask = ""
     last_reply = ""
     latest_todowrite: list[dict[str, Any]] | None = None
     task_ops: dict[str, dict[str, str]] = {}
     task_seq = 0
+    touched_files: list[str] = []
+    tool_counts: dict[str, int] = {}
 
     try:
         with jsonl_path.open("r", encoding="utf-8", errors="ignore") as fh:
@@ -96,9 +110,12 @@ def _inspect_session_digest(jsonl_path: Path) -> dict[str, Any]:
                     raw = _extract_text_content((obj.get("message") or {}).get("content", ""))
                     cleaned = _clean_text(raw)
                     if not _is_noise_message(cleaned):
-                        user_asks.append(cleaned[:140])
+                        ask_txt = cleaned[:160]
+                        user_asks.append(ask_txt)
+                        pending_ask = ask_txt
                 elif tp == "assistant":
                     content = (obj.get("message") or {}).get("content", "")
+                    turn_reply = ""
                     if isinstance(content, list):
                         for block in content:
                             if not isinstance(block, dict):
@@ -107,12 +124,19 @@ def _inspect_session_digest(jsonl_path: Path) -> dict[str, Any]:
                             if btype == "text":
                                 cleaned = _clean_text(str(block.get("text") or ""))
                                 if len(cleaned) > 12 and not _is_noise_message(cleaned):
-                                    last_reply = cleaned[:220]
+                                    last_reply = cleaned[:260]
+                                    turn_reply = cleaned[:240]
                             elif btype == "tool_use":
                                 tool_name = block.get("name")
                                 inp = block.get("input") or {}
+                                if isinstance(tool_name, str) and tool_name:
+                                    tool_counts[tool_name] = tool_counts.get(tool_name, 0) + 1
                                 if not isinstance(inp, dict):
                                     continue
+                                if tool_name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+                                    fp = str(inp.get("file_path") or inp.get("path") or "").strip()
+                                    if fp and fp not in touched_files:
+                                        touched_files.append(fp)
                                 if tool_name == "TodoWrite" and isinstance(inp.get("todos"), list):
                                     latest_todowrite = inp["todos"]
                                 elif tool_name == "TaskCreate":
@@ -128,7 +152,11 @@ def _inspect_session_digest(jsonl_path: Path) -> dict[str, Any]:
                     elif isinstance(content, str):
                         cleaned = _clean_text(content)
                         if len(cleaned) > 12 and not _is_noise_message(cleaned):
-                            last_reply = cleaned[:220]
+                            last_reply = cleaned[:260]
+                            turn_reply = cleaned[:240]
+                    if turn_reply and pending_ask:
+                        qa_exchanges.append({"ask": pending_ask, "reply": turn_reply})
+                        pending_ask = ""
     except OSError:
         pass
 
@@ -158,6 +186,16 @@ def _inspect_session_digest(jsonl_path: Path) -> dict[str, Any]:
 
     topic = user_asks[0] if user_asks else ""
     latest_ask = user_asks[-1] if user_asks else ""
+    rel_files: list[str] = []
+    cwd_resolved = str(Path(cwd).resolve()) if cwd else ""
+    for fp in touched_files[:12]:
+        fp_resolved = str(Path(fp).resolve()) if fp.startswith("/") else ""
+        if cwd and fp.startswith(cwd.rstrip("/") + "/"):
+            rel_files.append(fp[len(cwd.rstrip("/")) + 1 :])
+        elif cwd_resolved and fp_resolved.startswith(cwd_resolved.rstrip("/") + "/"):
+            rel_files.append(fp_resolved[len(cwd_resolved.rstrip("/")) + 1 :])
+        else:
+            rel_files.append(Path(fp).name or fp)
     return {
         "session_id": jsonl_path.stem,
         "cwd": cwd,
@@ -168,6 +206,10 @@ def _inspect_session_digest(jsonl_path: Path) -> dict[str, Any]:
         "latest_ask": latest_ask,
         "latest_reply": last_reply,
         "turns": len(user_asks),
+        "recent_asks": user_asks[-5:],
+        "exchanges": qa_exchanges[-4:],
+        "touched_files": rel_files,
+        "tool_counts": tool_counts,
         "todos": todos,
     }
 
@@ -236,7 +278,12 @@ def scan_claude_home(claude_dir: Path) -> dict[str, Any]:
             if not cwd:
                 continue
             resolved_cwd = str(Path(cwd).expanduser())
-            if any(part in resolved_cwd for part in IGNORED_PATH_PARTS) or resolved_cwd in ("/tmp", "/"):
+            dir_name = Path(resolved_cwd).name
+            if (
+                any(part in resolved_cwd for part in IGNORED_PATH_PARTS)
+                or resolved_cwd in ("/tmp", "/")
+                or any(dir_name.startswith(pref) for pref in IGNORED_DIR_PREFIXES)
+            ):
                 continue
             newest_mtime = jsonl_files[0].stat().st_mtime
             primary = next((d for d in digests if d["topic"]), digests[0] if digests else None)
@@ -248,9 +295,17 @@ def scan_claude_home(claude_dir: Path) -> dict[str, Any]:
                     "latest_ask": d["latest_ask"],
                     "latest_reply": d["latest_reply"],
                     "turns": d["turns"],
+                    "recent_asks": d.get("recent_asks", []),
+                    "exchanges": d.get("exchanges", []),
+                    "touched_files": d.get("touched_files", []),
                 }
                 for d in digests[:6]
             ]
+            all_touched: list[str] = []
+            for d in digests[:6]:
+                for tf in d.get("touched_files", []):
+                    if tf not in all_touched:
+                        all_touched.append(tf)
             todo_list = [{"title": title, "status": st} for title, st in merged_todos.items()]
             done_cnt = sum(1 for x in todo_list if x["status"] == "done")
             open_cnt = len(todo_list) - done_cnt
@@ -265,6 +320,7 @@ def scan_claude_home(claude_dir: Path) -> dict[str, Any]:
                 "latest_ask": primary["latest_ask"] if primary else "",
                 "latest_reply": primary["latest_reply"] if primary else "",
                 "sessions": recent_sessions,
+                "touched_files": all_touched[:12],
                 "extracted_tasks": todo_list,
                 "done_count": done_cnt,
                 "open_count": open_cnt,
@@ -336,6 +392,8 @@ def _git_info(repo_dir: Path) -> dict[str, Any]:
         "git_branch": "",
         "git_dirty": 0,
         "git_last_commit": "",
+        "recent_commits": [],
+        "dirty_files": [],
         "has_claude_md": (repo_dir / "CLAUDE.md").exists(),
         "has_agents_md": (repo_dir / "AGENTS.md").exists(),
     }
@@ -359,16 +417,25 @@ def _git_info(repo_dir: Path) -> dict[str, Any]:
             check=False,
         )
         if st.returncode == 0:
-            info["git_dirty"] = len([ln for ln in st.stdout.splitlines() if ln.strip()])
+            dirty_lines = [ln for ln in st.stdout.splitlines() if ln.strip()]
+            info["git_dirty"] = len(dirty_lines)
+            info["dirty_files"] = [ln.strip()[:90] for ln in dirty_lines[:10]]
         lg = subprocess.run(
-            ["git", "-C", str(repo_dir), "log", "-1", "--format=%h %s (%cr)"],
+            ["git", "-C", str(repo_dir), "log", "-5", "--format=%h\t%ad\t%s", "--date=format:%m-%d %H:%M"],
             capture_output=True,
             text=True,
             timeout=3,
             check=False,
         )
         if lg.returncode == 0:
-            info["git_last_commit"] = lg.stdout.strip()[:120]
+            commits = []
+            for ln in lg.stdout.splitlines():
+                parts = ln.split("\t", 2)
+                if len(parts) == 3:
+                    commits.append({"hash": parts[0], "time": parts[1], "message": parts[2][:100]})
+            info["recent_commits"] = commits
+            if commits:
+                info["git_last_commit"] = f"{commits[0]['hash']} {commits[0]['message']} ({commits[0]['time']})"[:120]
     except (OSError, subprocess.SubprocessError):
         pass
     return info
@@ -398,6 +465,10 @@ def scan_workspaces(workspace_dirs: list[Path], claude_dir: Path) -> dict[str, A
                         "has_agents_md": git_meta["has_agents_md"],
                     }
                 )
+                dg = dict(merged[key].get("chat_digest") or {})
+                dg["recent_commits"] = git_meta.get("recent_commits", [])
+                dg["dirty_files"] = git_meta.get("dirty_files", [])
+                merged[key]["chat_digest"] = dg
             else:
                 merged[key] = {
                     "repo_path": key,
@@ -405,13 +476,22 @@ def scan_workspaces(workspace_dirs: list[Path], claude_dir: Path) -> dict[str, A
                     "claude_sessions": 0,
                     "claude_last_active": "",
                     "source": "git",
+                    "chat_digest": {
+                        "recent_commits": git_meta.get("recent_commits", []),
+                        "dirty_files": git_meta.get("dirty_files", []),
+                    },
                     **git_meta,
                 }
 
     for key, entry in list(merged.items()):
         p = Path(key)
         if p.is_dir() and "has_claude_md" not in entry:
-            entry.update(_git_info(p))
+            gm = _git_info(p)
+            entry.update(gm)
+            dg = dict(entry.get("chat_digest") or {})
+            dg.setdefault("recent_commits", gm.get("recent_commits", []))
+            dg.setdefault("dirty_files", gm.get("dirty_files", []))
+            entry["chat_digest"] = dg
         entry.setdefault("claude_plans", [])
 
     return {

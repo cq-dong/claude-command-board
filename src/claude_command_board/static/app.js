@@ -1690,78 +1690,258 @@ function openDrawer(projectId) {
   document.getElementById("drawer-title").textContent = p.name;
   document.getElementById("drawer-sub").textContent = p.repo_path || "未绑定本地路径";
   const body = document.getElementById("drawer-body");
-  body.innerHTML = `
-    <div class="p-meta" style="margin:0;">
-      ${p.git_branch ? `<span class="meta-badge ${p.git_dirty ? "dirty" : ""}">分支 ${esc(p.git_branch)}${p.git_dirty ? ` (+${p.git_dirty} 未提交)` : ""}</span>` : ""}
-      <span class="meta-badge">Claude 会话 ${p.claude_sessions || 0}</span>
-      ${p.git_last_commit ? `<span class="meta-badge">${esc(p.git_last_commit)}</span>` : ""}
-    </div>
+  const dg = p.chat_digest || {};
+  const sessions = Array.isArray(dg.sessions) ? dg.sessions : [];
+  const touchedFiles = Array.isArray(dg.touched_files) ? dg.touched_files : [];
+  const recentCommits = Array.isArray(dg.recent_commits) ? dg.recent_commits : [];
+  const dirtyFiles = Array.isArray(dg.dirty_files) ? dg.dirty_files : [];
+  const tasks = p.tasks || [];
+  const openTasks = tasks.filter((t) => t.status !== "done");
+  const doneTasks = tasks.filter((t) => t.status === "done");
+  const totalT = tasks.length;
+  const pct = totalT ? Math.round((doneTasks.length / totalT) * 100) : p.status === "done" ? 100 : 0;
 
-    <form id="edit-project-form" class="form-stack" style="padding:0;">
-      <div class="form-row">
-        <label>状态
-          <select name="status" class="input">
-            ${["backlog", "active", "blocked", "done", "archived"].map((s) => `<option value="${s}" ${p.status === s ? "selected" : ""}>${s}</option>`).join("")}
-          </select>
-        </label>
-        <label>优先级
-          <select name="priority" class="input">
-            ${["urgent", "high", "medium", "low"].map((s) => `<option value="${s}" ${p.priority === s ? "selected" : ""}>${s}</option>`).join("")}
-          </select>
-        </label>
+  const matchedEvents = (state.data.signals?.events || []).filter((ev) => {
+    const hay = `${ev.project || ""} ${ev.group || ""} ${ev.title || ""}`.toLowerCase();
+    return p.name && hay.includes(p.name.toLowerCase());
+  });
+
+  const statusLabels = [
+    ["active", "正在推进"],
+    ["backlog", "待继续做"],
+    ["blocked", "阻塞中"],
+    ["done", "已完成"],
+  ];
+
+  const overviewHtml = `
+    <section class="section-card drawer-hero">
+      <div class="section-title">
+        <span>最近在做什么</span>
+        <span class="muted">${esc(p.claude_last_active || (recentCommits[0]?.time ? `最近提交 ${recentCommits[0].time}` : "暂无活动时间"))}</span>
       </div>
-      <div class="form-row">
-        <label>截止日期<input name="due_date" type="date" class="input" value="${esc(p.due_date || "")}" /></label>
-        <label>标签（逗号分隔）<input name="tags" class="input" value="${esc((p.tags || []).join(", "))}" /></label>
+      <div class="drawer-badges">
+        ${p.claude_sessions ? `<span class="badge accent">Claude ${p.claude_sessions} 次对话</span>` : `<span class="badge neutral">本地仓库</span>`}
+        ${p.git_branch ? `<span class="badge neutral">分支 ${esc(p.git_branch)}</span>` : ""}
+        ${p.git_dirty ? `<span class="badge warn">未提交改动 ${p.git_dirty} 项</span>` : ""}
+        ${totalT ? `<span class="badge ${openTasks.length ? "warn" : "ok"}">任务 ${doneTasks.length}/${totalT} (${pct}%)</span>` : ""}
       </div>
-      <label>备注<textarea name="notes" class="input" rows="3">${esc(p.notes || "")}</textarea></label>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;">
-        <div style="display:flex;gap:8px;">
-          <button type="submit" class="btn btn-primary btn-sm">保存更改</button>
-          <button type="button" class="btn btn-sm" id="btn-gen-prompt">生成 Claude 启动 Prompt</button>
+      ${
+        dg.latest_topic || dg.latest_ask
+          ? `<div class="drawer-qa-box">
+              <div class="drawer-qa-label">最近关注的问题 / 目标</div>
+              <div class="drawer-qa-ask">${esc(dg.latest_ask || dg.latest_topic)}</div>
+              ${dg.latest_reply ? `<div class="drawer-qa-label" style="margin-top:8px;">上次 Claude 阶段结论</div><div class="drawer-qa-reply">${esc(dg.latest_reply)}</div>` : ""}
+            </div>`
+          : p.notes
+          ? `<div class="drawer-qa-box"><div class="drawer-qa-label">项目备注</div><div class="drawer-qa-ask">${esc(p.notes)}</div></div>`
+          : `<div class="muted">暂无 Claude 对话记录，可查看下方代码提交或点「生成继续对话 Prompt」开启追踪。</div>`
+      }
+      ${
+        touchedFiles.length
+          ? `<div>
+              <div class="drawer-qa-label" style="margin-bottom:6px;">最近修改/涉及的文件 (${touchedFiles.length})</div>
+              <div class="drawer-file-chips">${touchedFiles.map((f) => `<code class="file-chip">${esc(f)}</code>`).join("")}</div>
+            </div>`
+          : ""
+      }
+    </section>
+  `;
+
+  const sessionsHtml = sessions.length
+    ? `<section class="section-card">
+        <div class="section-title">
+          <span>最近 Claude 对话脉络 (${sessions.length} 场)</span>
+          <span class="muted">按时间倒序</span>
         </div>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-del-project">删除项目</button>
-      </div>
-    </form>
+        <div class="drawer-session-list">
+          ${sessions
+            .map((s, idx) => {
+              const exchanges = Array.isArray(s.exchanges) ? s.exchanges : [];
+              const asks = Array.isArray(s.recent_asks) ? s.recent_asks : [];
+              const files = Array.isArray(s.touched_files) ? s.touched_files : [];
+              const turnsDetail = exchanges.length
+                ? `<div class="session-exchanges">${exchanges
+                    .map(
+                      (ex) => `<div class="session-ex-row">
+                        <div class="session-ex-ask"><strong>你：</strong>${esc(ex.ask)}</div>
+                        <div class="session-ex-reply"><strong>Claude：</strong>${esc(ex.reply)}</div>
+                      </div>`
+                    )
+                    .join("")}</div>`
+                : asks.length
+                ? `<ul class="wx-kp-list" style="margin-top:6px;">${asks.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+                : "";
+              return `<details class="drawer-session-item" ${idx === 0 ? "open" : ""}>
+                <summary>
+                  <div class="session-sum-main">
+                    <span class="session-sum-title">${esc(s.topic || "会话记录")}</span>
+                    <span class="session-sum-meta">${esc(s.time || "")} · ${s.turns || 0} 轮对话${files.length ? ` · 改 ${files.length} 文件` : ""}</span>
+                  </div>
+                </summary>
+                <div class="session-body">
+                  ${turnsDetail || (s.latest_reply ? `<div class="drawer-qa-reply">${esc(s.latest_reply)}</div>` : "")}
+                  ${files.length ? `<div class="drawer-file-chips" style="margin-top:8px;">${files.slice(0, 6).map((f) => `<code class="file-chip">${esc(f)}</code>`).join("")}</div>` : ""}
+                </div>
+              </details>`;
+            })
+            .join("")}
+        </div>
+      </section>`
+    : "";
 
-    <div id="prompt-area" class="hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <strong style="font-size:13px;">prompt-craft 风格启动提示词</strong>
-        <button class="btn btn-sm" id="btn-copy-prompt">复制 Prompt</button>
-      </div>
-      <pre class="prompt-box" id="prompt-text"></pre>
-    </div>
+  const gitHtml =
+    recentCommits.length || dirtyFiles.length
+      ? `<section class="section-card">
+          <div class="section-title">
+            <span>代码仓库动态</span>
+            <span class="muted">${esc(p.git_branch || "HEAD")}</span>
+          </div>
+          ${
+            recentCommits.length
+              ? `<div class="drawer-commit-list">${recentCommits
+                  .map(
+                    (c) => `<div class="commit-row">
+                      <code class="commit-hash">${esc(c.hash)}</code>
+                      <span class="commit-msg">${esc(c.message)}</span>
+                      <span class="commit-time">${esc(c.time)}</span>
+                    </div>`
+                  )
+                  .join("")}</div>`
+              : ""
+          }
+          ${
+            dirtyFiles.length
+              ? `<details class="wx-recent-details" style="margin-top:6px;">
+                  <summary>查看未提交的工作区改动 (${p.git_dirty} 项，展示前 ${dirtyFiles.length} 项)</summary>
+                  <div class="drawer-file-chips" style="margin-top:6px;">${dirtyFiles.map((f) => `<code class="file-chip">${esc(f)}</code>`).join("")}</div>
+                </details>`
+              : ""
+          }
+        </section>`
+      : "";
 
-    <div>
-      <h4 style="margin:0 0 8px;font-size:14px;">项目任务 (${(p.tasks || []).length})</h4>
-      <form id="add-task-form" style="display:flex;gap:8px;margin-bottom:10px;">
-        <input name="title" class="input" required placeholder="输入新任务标题..." />
-        <button class="btn btn-primary btn-sm" type="submit">+ 添加</button>
+  const renderTaskRow = (t) => `<div class="todo-row ${t.status === "done" ? "done" : ""}">
+    <label class="todo-left">
+      <input type="checkbox" class="drawer-task-check" data-tid="${esc(t.id)}" ${t.status === "done" ? "checked" : ""} />
+      <div>
+        <div class="todo-title">${esc(t.title)}</div>
+        <div class="todo-meta">
+          <span class="pill prio-${esc(t.priority || "medium")}">${esc(t.priority || "medium")}</span>
+          ${t.due_date ? `<span>截止 ${esc(t.due_date)}</span>` : ""}
+        </div>
+      </div>
+    </label>
+    <button class="btn btn-sm btn-ghost del-task" data-tid="${esc(t.id)}" title="删除">✕</button>
+  </div>`;
+
+  const tasksHtml = `
+    <section class="section-card">
+      <div class="section-title">
+        <span>待继续事项 (${openTasks.length} 未完成 · ${doneTasks.length} 已完成)</span>
+      </div>
+      <form id="add-task-form" class="add-task-bar">
+        <input name="title" class="field" required placeholder="记录下一步要做的事项..." />
+        <button class="btn btn-primary btn-sm" type="submit" style="flex-shrink:0;">+ 添加</button>
       </form>
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        ${
-          (p.tasks || []).length
-            ? p.tasks
-                .map(
-                  (t) => `<div class="task-row">
-                    <div>
-                      <div style="${t.status === "done" ? "text-decoration:line-through;color:var(--muted);" : ""}">${esc(t.title)}</div>
-                      <div style="font-size:11px;color:var(--muted);">${esc(t.priority)}${t.due_date ? ` · DDL ${esc(t.due_date)}` : ""}</div>
-                    </div>
-                    <div style="display:flex;gap:6px;">
-                      <button class="btn btn-sm toggle-task" data-tid="${esc(t.id)}" data-next="${t.status === "done" ? "todo" : "done"}">${t.status === "done" ? "重开" : "完成"}</button>
-                      <button class="btn btn-danger btn-sm del-task" data-tid="${esc(t.id)}">删</button>
-                    </div>
-                  </div>`
-                )
-                .join("")
-            : '<div class="empty" style="padding:16px;font-size:12px;">暂无任务</div>'
-        }
+      <div class="todo-list">
+        ${openTasks.length ? openTasks.map(renderTaskRow).join("") : `<div class="muted" style="padding:4px 2px;">当前没有未完成待办。</div>`}
       </div>
-    </div>
+      ${
+        doneTasks.length
+          ? `<details class="wx-recent-details">
+              <summary>展开已完成事项 (${doneTasks.length} 条)</summary>
+              <div class="todo-list" style="margin-top:8px;">${doneTasks.map(renderTaskRow).join("")}</div>
+            </details>`
+          : ""
+      }
+    </section>
+  `;
+
+  const eventsLinkHtml = matchedEvents.length
+    ? `<section class="section-card">
+        <div class="section-title"><span>关联微信群事件 (${matchedEvents.length})</span></div>
+        <div class="todo-list">
+          ${matchedEvents
+            .map(
+              (ev) => `<div class="todo-row">
+                <div>
+                  <div class="todo-title">${esc(ev.title)}</div>
+                  <div class="todo-meta"><span>${esc(ev.group)}</span>${ev.due_text ? `<span>· 节点 ${esc(ev.due_text)}</span>` : ""}</div>
+                </div>
+              </div>`
+            )
+            .join("")}
+        </div>
+      </section>`
+    : "";
+
+  body.innerHTML = `
+    ${overviewHtml}
+    ${sessionsHtml}
+    ${tasksHtml}
+    ${gitHtml}
+    ${eventsLinkHtml}
+
+    <section class="section-card">
+      <div class="section-title">
+        <span>继续推进 & 项目设置</span>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-gen-prompt">生成继续对话 Prompt</button>
+      </div>
+      <div id="prompt-area" class="hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span class="muted">直接粘给 Claude 即可从上次断点继续</span>
+          <button type="button" class="btn btn-sm" id="btn-copy-prompt">复制 Prompt</button>
+        </div>
+        <textarea class="prompt-box" id="prompt-text" readonly></textarea>
+      </div>
+      <div class="status-pills">
+        ${statusLabels
+          .map(
+            ([k, lbl]) => `<button type="button" class="status-pill ${p.status === k ? "active" : ""}" data-quick-status="${k}">${esc(lbl)}</button>`
+          )
+          .join("")}
+      </div>
+      <details class="wx-recent-details">
+        <summary>编辑项目属性（优先级 / 截止日期 / 标签 / 备注）</summary>
+        <form id="edit-project-form" class="form" style="padding:10px 0 0;">
+          <div class="form-grid">
+            <label>状态
+              <select name="status" class="field">
+                ${["active", "backlog", "blocked", "done", "archived"].map((s) => `<option value="${s}" ${p.status === s ? "selected" : ""}>${s}</option>`).join("")}
+              </select>
+            </label>
+            <label>优先级
+              <select name="priority" class="field">
+                ${["urgent", "high", "medium", "low"].map((s) => `<option value="${s}" ${p.priority === s ? "selected" : ""}>${s}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+          <div class="form-grid">
+            <label>截止日期<input name="due_date" type="date" class="field" value="${esc(p.due_date || "")}" /></label>
+            <label>标签（逗号分隔）<input name="tags" class="field" value="${esc((p.tags || []).join(", "))}" /></label>
+          </div>
+          <label>备注<textarea name="notes" class="field" rows="3">${esc(p.notes || "")}</textarea></label>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <button type="submit" class="btn btn-primary btn-sm">保存更改</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-del-project">删除项目</button>
+          </div>
+        </form>
+      </details>
+    </section>
   `;
 
   document.getElementById("project-drawer").classList.remove("hidden");
+
+  body.querySelectorAll("[data-quick-status]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      await api(`/api/projects/${encodeURIComponent(p.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: btn.dataset.quickStatus }),
+      });
+      showToast("已更新项目阶段");
+      await loadDashboard();
+    })
+  );
 
   body.querySelector("#edit-project-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1783,12 +1963,15 @@ function openDrawer(projectId) {
 
   body.querySelector("#btn-gen-prompt").addEventListener("click", async () => {
     const res = await api(`/api/projects/${encodeURIComponent(p.id)}/prompt`);
-    body.querySelector("#prompt-text").textContent = res.prompt;
+    const pt = body.querySelector("#prompt-text");
+    pt.value = res.prompt;
+    pt.textContent = res.prompt;
     body.querySelector("#prompt-area").classList.remove("hidden");
   });
 
   body.querySelector("#btn-copy-prompt").addEventListener("click", async () => {
-    const text = body.querySelector("#prompt-text").textContent;
+    const pt = body.querySelector("#prompt-text");
+    const text = pt.value || pt.textContent;
     try {
       await navigator.clipboard.writeText(text);
       showToast("启动 Prompt 已复制");
@@ -1808,12 +1991,13 @@ function openDrawer(projectId) {
     await loadDashboard();
   });
 
-  body.querySelectorAll(".toggle-task").forEach((btn) =>
-    btn.addEventListener("click", async () => {
-      await api(`/api/tasks/${encodeURIComponent(btn.dataset.tid)}`, {
+  body.querySelectorAll(".drawer-task-check").forEach((cb) =>
+    cb.addEventListener("change", async () => {
+      await api(`/api/tasks/${encodeURIComponent(cb.dataset.tid)}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: btn.dataset.next }),
+        body: JSON.stringify({ status: cb.checked ? "done" : "todo" }),
       });
+      showToast(cb.checked ? "已标记完成" : "已恢复待办");
       await loadDashboard();
     })
   );
