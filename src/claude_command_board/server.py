@@ -314,6 +314,7 @@ def make_handler(app: BoardApp):
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", (ctype or "application/octet-stream") + ("; charset=utf-8" if (ctype or "").startswith("text/") or (ctype or "").endswith("javascript") else ""))
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
 

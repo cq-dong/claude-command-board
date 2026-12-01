@@ -551,81 +551,7 @@ function renderKanban() {
         body: JSON.stringify({ status: targetStatus }),
       });
       showToast(`已移动到 ${targetStatus}`);
-      await // Sync initial sidebar active tab when opened via ?view=signals
-document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.view === state.view));
-
-const wgModal = document.getElementById("wechat-groups-modal");
-const closeWgModal = () => wgModal.classList.add("hidden");
-document.getElementById("wg-close").addEventListener("click", closeWgModal);
-document.getElementById("wg-cancel").addEventListener("click", closeWgModal);
-document.getElementById("wg-search").addEventListener("input", (e) => {
-  state.wgSearch = e.target.value;
-  renderGroupManagerList();
-});
-document.getElementById("wg-select-all").addEventListener("click", () => {
-  const q = state.wgSearch.trim().toLowerCase();
-  const targets = state.wgDraft.filter((g) => !q || `${g.group} ${g.project} ${g.id}`.toLowerCase().includes(q));
-  const allChecked = targets.every((g) => g.checked);
-  targets.forEach((g) => (g.checked = !allChecked));
-  renderGroupManagerList();
-});
-document.getElementById("wg-discover").addEventListener("click", async (e) => {
-  const btn = e.currentTarget;
-  setWgStatus("正在通过 im-mcp 解密扫描本机微信群，约需 12–18 秒，请稍候...");
-  await runWithBusy(btn, "扫描中", async () => {
-    try {
-      const res = await api("/api/wechat/discover", { method: "POST", body: JSON.stringify({ days: 30 }) });
-      const cur = state.wgDraft.filter((g) => g.checked).map((g) => ({ id: g.id, group: g.group, project: g.project }));
-      hydrateGroupDraft(cur, res.rooms || []);
-      renderGroupManagerList();
-      setWgStatus(`扫描完成：已发现 ${(res.rooms || []).length} 个近 30 天活跃微信群，勾选后点击「保存并刷新微信数据」。`);
-      showToast(`已发现 ${(res.rooms || []).length} 个微信群`);
-    } catch (err) {
-      setWgStatus("扫描失败：" + err.message, true);
-      showToast("扫描失败：" + err.message);
-    }
-  });
-});
-document.getElementById("wg-track-all-now").addEventListener("click", async (e) => {
-  const btn = e.currentTarget;
-  setWgStatus("正在一键纳入全部近 7 天活跃微信群并解密刷新，约需 15–25 秒...");
-  await runWithBusy(btn, "一键追踪刷新中", async () => {
-    try {
-      const res = await api("/api/wechat/refresh", { method: "POST", body: JSON.stringify({ days: 7, track_all: true }) });
-      closeWgModal();
-      showToast(`已追踪 ${res.groups ?? "?"} 个群，新增 ${res.messages_new ?? 0} 条消息`);
       await loadDashboard();
-    } catch (err) {
-      setWgStatus("刷新失败：" + err.message, true);
-      showToast("刷新失败：" + err.message);
-    }
-  });
-});
-document.getElementById("wg-save").addEventListener("click", async (e) => {
-  const btn = e.currentTarget;
-  const selected = state.wgDraft
-    .filter((g) => g.checked)
-    .map((g) => ({ id: g.id, group: g.group, project: g.project.trim() || "全部微信群" }));
-  if (!selected.length) {
-    setWgStatus("请至少勾选 1 个微信群再保存。", true);
-    return;
-  }
-  setWgStatus(`正在保存 ${selected.length} 个群配置并解密刷新微信数据，约需 12–20 秒...`);
-  await runWithBusy(btn, "保存并刷新中", async () => {
-    try {
-      await api("/api/wechat/groups", { method: "PUT", body: JSON.stringify({ groups: selected }) });
-      const res = await api("/api/wechat/refresh", { method: "POST", body: JSON.stringify({ days: 7, track_all: false }) });
-      closeWgModal();
-      showToast(`已保存 ${selected.length} 个群并刷新完成（新增 ${res.messages_new ?? 0} 条）`);
-      await loadDashboard();
-    } catch (err) {
-      setWgStatus("保存或刷新失败：" + err.message, true);
-      showToast("保存失败：" + err.message);
-    }
-  });
-});
-
-loadDashboard();
     });
   });
 }
@@ -868,7 +794,7 @@ function renderSignals() {
     })
   );
   el.querySelectorAll(".dismiss-btn").forEach((btn) =>
-    b.addEventListener("click", async () => {
+    btn.addEventListener("click", async () => {
       await api("/api/signals/dismiss", { method: "POST", body: JSON.stringify({ uid: btn.dataset.uid }) });
       showToast("已忽略该信号");
       await loadDashboard();
@@ -876,18 +802,28 @@ function renderSignals() {
   );
 }
 
-function setWgStatus(msg, isError = false) {
+function setWgStatus(msg, tone = "info") {
   const el = document.getElementById("wg-status");
   if (!el) return;
   if (!msg) {
     el.classList.add("hidden");
-    el.classList.remove("error");
+    el.classList.remove("error", "busy");
     el.textContent = "";
     return;
   }
+  const isError = tone === true || tone === "error";
+  const isBusy = tone === "busy";
   el.textContent = msg;
   el.classList.remove("hidden");
-  el.classList.toggle("error", Boolean(isError));
+  el.classList.toggle("error", isError);
+  el.classList.toggle("busy", isBusy);
+}
+
+function setWgActionsDisabled(disabled) {
+  ["wg-discover", "wg-select-all", "wg-track-all-now", "wg-save"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = disabled;
+  });
 }
 
 async function runWithBusy(btn, baseText, task) {
@@ -1231,12 +1167,117 @@ document.getElementById("btn-rescan").addEventListener("click", async () => {
 const modal = document.getElementById("project-modal");
 const openModal = () => modal.classList.remove("hidden");
 const closeModal = () => modal.classList.add("hidden");
+const wgModal = document.getElementById("wechat-groups-modal");
+const closeWgModal = () => wgModal.classList.add("hidden");
 document.getElementById("btn-new-project").addEventListener("click", openModal);
 document.getElementById("btn-top-new").addEventListener("click", openModal);
 document.getElementById("modal-close").addEventListener("click", closeModal);
 document.getElementById("modal-cancel").addEventListener("click", closeModal);
 document.getElementById("drawer-close").addEventListener("click", closeDrawer);
 document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+
+modal.addEventListener("click", (e) => {
+  if (e.target === modal) closeModal();
+});
+wgModal.addEventListener("click", (e) => {
+  if (e.target === wgModal) closeWgModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!wgModal.classList.contains("hidden")) closeWgModal();
+  else if (!modal.classList.contains("hidden")) closeModal();
+  else if (!document.getElementById("detail-drawer").classList.contains("hidden")) closeDrawer();
+});
+
+document.getElementById("wg-close").addEventListener("click", closeWgModal);
+document.getElementById("wg-cancel").addEventListener("click", closeWgModal);
+document.getElementById("wg-search").addEventListener("input", (e) => {
+  state.wgSearch = e.target.value;
+  renderGroupManagerList();
+});
+document.getElementById("wg-select-all").addEventListener("click", () => {
+  const q = state.wgSearch.trim().toLowerCase();
+  const targets = state.wgDraft.filter((g) => !q || `${g.group} ${g.project} ${g.id}`.toLowerCase().includes(q));
+  if (!targets.length) return;
+  const allChecked = targets.every((g) => g.checked);
+  targets.forEach((g) => (g.checked = !allChecked));
+  renderGroupManagerList();
+  setWgStatus(
+    allChecked
+      ? `已取消勾选当前列表 ${targets.length} 个群。`
+      : `已勾选当前列表 ${targets.length} 个群，点右下角「保存并刷新微信数据」生效。`
+  );
+});
+document.getElementById("wg-discover").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  setWgActionsDisabled(true);
+  setWgStatus("正在通过 im-mcp 解密扫描本机微信群，约需 12–18 秒，请稍候...", "busy");
+  try {
+    await runWithBusy(btn, "扫描中", async () => {
+      try {
+        const res = await api("/api/wechat/discover", { method: "POST", body: JSON.stringify({ days: 30 }) });
+        const cur = state.wgDraft.filter((g) => g.checked).map((g) => ({ id: g.id, group: g.group, project: g.project }));
+        hydrateGroupDraft(cur, res.rooms || []);
+        renderGroupManagerList();
+        setWgStatus(`扫描完成：已发现 ${(res.rooms || []).length} 个近 30 天活跃微信群，勾选后点击「保存并刷新微信数据」。`);
+        showToast(`已发现 ${(res.rooms || []).length} 个微信群`);
+      } catch (err) {
+        setWgStatus("扫描失败：" + err.message, "error");
+        showToast("扫描失败：" + err.message);
+      }
+    });
+  } finally {
+    setWgActionsDisabled(false);
+  }
+});
+document.getElementById("wg-track-all-now").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  setWgActionsDisabled(true);
+  setWgStatus("正在一键纳入全部近 7 天活跃微信群并解密刷新，约需 15–25 秒...", "busy");
+  try {
+    await runWithBusy(btn, "一键追踪刷新中", async () => {
+      try {
+        const res = await api("/api/wechat/refresh", { method: "POST", body: JSON.stringify({ days: 7, track_all: true }) });
+        closeWgModal();
+        showToast(`已追踪 ${res.groups ?? "?"} 个群，新增 ${res.messages_new ?? 0} 条消息`);
+        await loadDashboard();
+      } catch (err) {
+        setWgStatus("刷新失败：" + err.message, "error");
+        showToast("刷新失败：" + err.message);
+      }
+    });
+  } finally {
+    setWgActionsDisabled(false);
+  }
+});
+document.getElementById("wg-save").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const selected = state.wgDraft
+    .filter((g) => g.checked)
+    .map((g) => ({ id: g.id, group: g.group, project: g.project.trim() || "全部微信群" }));
+  if (!selected.length) {
+    setWgStatus("请至少勾选 1 个微信群再保存。", "error");
+    return;
+  }
+  setWgActionsDisabled(true);
+  setWgStatus(`正在保存 ${selected.length} 个群配置并解密刷新微信数据，约需 12–20 秒...`, "busy");
+  try {
+    await runWithBusy(btn, "保存并刷新中", async () => {
+      try {
+        await api("/api/wechat/groups", { method: "PUT", body: JSON.stringify({ groups: selected }) });
+        const res = await api("/api/wechat/refresh", { method: "POST", body: JSON.stringify({ days: 7, track_all: false }) });
+        closeWgModal();
+        showToast(`已保存 ${selected.length} 个群并刷新完成（新增 ${res.messages_new ?? 0} 条）`);
+        await loadDashboard();
+      } catch (err) {
+        setWgStatus("保存或刷新失败：" + err.message, "error");
+        showToast("保存失败：" + err.message);
+      }
+    });
+  } finally {
+    setWgActionsDisabled(false);
+  }
+});
 
 document.getElementById("new-project-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1250,4 +1291,6 @@ document.getElementById("new-project-form").addEventListener("submit", async (e)
   await loadDashboard();
 });
 
+// Sync initial sidebar active tab when opened via ?view=signals
+document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.view === state.view));
 loadDashboard();
