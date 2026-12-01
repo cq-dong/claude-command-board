@@ -569,34 +569,60 @@ document.getElementById("wg-select-all").addEventListener("click", () => {
   targets.forEach((g) => (g.checked = !allChecked));
   renderGroupManagerList();
 });
-document.getElementById("wg-discover").addEventListener("click", async () => {
-  showToast("正在解密扫描本机全部微信群，约需 10–20 秒...");
-  try {
-    const res = await api("/api/wechat/discover", { method: "POST", body: JSON.stringify({ days: 30 }) });
-    const cur = state.wgDraft.filter((g) => g.checked).map((g) => ({ id: g.id, group: g.group, project: g.project }));
-    hydrateGroupDraft(cur, res.rooms || []);
-    renderGroupManagerList();
-    showToast(`已发现 ${(res.rooms || []).length} 个近 30 天活跃微信群`);
-  } catch (err) {
-    showToast("扫描失败：" + err.message);
-  }
+document.getElementById("wg-discover").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  setWgStatus("正在通过 im-mcp 解密扫描本机微信群，约需 12–18 秒，请稍候...");
+  await runWithBusy(btn, "扫描中", async () => {
+    try {
+      const res = await api("/api/wechat/discover", { method: "POST", body: JSON.stringify({ days: 30 }) });
+      const cur = state.wgDraft.filter((g) => g.checked).map((g) => ({ id: g.id, group: g.group, project: g.project }));
+      hydrateGroupDraft(cur, res.rooms || []);
+      renderGroupManagerList();
+      setWgStatus(`扫描完成：已发现 ${(res.rooms || []).length} 个近 30 天活跃微信群，勾选后点击「保存并刷新微信数据」。`);
+      showToast(`已发现 ${(res.rooms || []).length} 个微信群`);
+    } catch (err) {
+      setWgStatus("扫描失败：" + err.message, true);
+      showToast("扫描失败：" + err.message);
+    }
+  });
 });
-document.getElementById("wg-track-all-now").addEventListener("click", async () => {
-  closeWgModal();
-  await triggerWechatRefresh(true);
+document.getElementById("wg-track-all-now").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  setWgStatus("正在一键纳入全部近 7 天活跃微信群并解密刷新，约需 15–25 秒...");
+  await runWithBusy(btn, "一键追踪刷新中", async () => {
+    try {
+      const res = await api("/api/wechat/refresh", { method: "POST", body: JSON.stringify({ days: 7, track_all: true }) });
+      closeWgModal();
+      showToast(`已追踪 ${res.groups ?? "?"} 个群，新增 ${res.messages_new ?? 0} 条消息`);
+      await loadDashboard();
+    } catch (err) {
+      setWgStatus("刷新失败：" + err.message, true);
+      showToast("刷新失败：" + err.message);
+    }
+  });
 });
-document.getElementById("wg-save").addEventListener("click", async () => {
+document.getElementById("wg-save").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
   const selected = state.wgDraft
     .filter((g) => g.checked)
     .map((g) => ({ id: g.id, group: g.group, project: g.project.trim() || "全部微信群" }));
-  if (!selected.length) return showToast("请至少勾选 1 个群");
-  try {
-    await api("/api/wechat/groups", { method: "PUT", body: JSON.stringify({ groups: selected }) });
-    closeWgModal();
-    await triggerWechatRefresh(false);
-  } catch (err) {
-    showToast("保存失败：" + err.message);
+  if (!selected.length) {
+    setWgStatus("请至少勾选 1 个微信群再保存。", true);
+    return;
   }
+  setWgStatus(`正在保存 ${selected.length} 个群配置并解密刷新微信数据，约需 12–20 秒...`);
+  await runWithBusy(btn, "保存并刷新中", async () => {
+    try {
+      await api("/api/wechat/groups", { method: "PUT", body: JSON.stringify({ groups: selected }) });
+      const res = await api("/api/wechat/refresh", { method: "POST", body: JSON.stringify({ days: 7, track_all: false }) });
+      closeWgModal();
+      showToast(`已保存 ${selected.length} 个群并刷新完成（新增 ${res.messages_new ?? 0} 条）`);
+      await loadDashboard();
+    } catch (err) {
+      setWgStatus("保存或刷新失败：" + err.message, true);
+      showToast("保存失败：" + err.message);
+    }
+  });
 });
 
 loadDashboard();
@@ -850,29 +876,74 @@ function renderSignals() {
   );
 }
 
-async function triggerWechatRefresh(trackAll) {
-  showToast(trackAll ? "正在扫描并追踪全部近 7 天活跃群，约需 10–25 秒..." : "正在刷新本机微信数据，约需 10–20 秒...");
-  try {
-    const res = await api("/api/wechat/refresh", {
-      method: "POST",
-      body: JSON.stringify({ days: 7, track_all: trackAll }),
-    });
-    showToast(`刷新完成：追踪 ${res.groups ?? "?"} 个群，新增 ${res.messages_new ?? 0} 条消息`);
-    await loadDashboard();
-  } catch (err) {
-    showToast("刷新失败：" + err.message);
+function setWgStatus(msg, isError = false) {
+  const el = document.getElementById("wg-status");
+  if (!el) return;
+  if (!msg) {
+    el.classList.add("hidden");
+    el.classList.remove("error");
+    el.textContent = "";
+    return;
   }
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  el.classList.toggle("error", Boolean(isError));
+}
+
+async function runWithBusy(btn, baseText, task) {
+  if (!btn) return task();
+  const prevText = btn.textContent;
+  btn.disabled = true;
+  const started = Date.now();
+  const tick = () => {
+    const sec = Math.floor((Date.now() - started) / 1000);
+    btn.textContent = `${baseText} (${sec}s)`;
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
+  try {
+    return await task();
+  } finally {
+    clearInterval(timer);
+    btn.disabled = false;
+    btn.textContent = prevText;
+  }
+}
+
+async function triggerWechatRefresh(trackAll, triggerBtn = null) {
+  const btn = triggerBtn || document.getElementById(trackAll ? "btn-wx-track-all" : "btn-wx-refresh");
+  const label = trackAll ? "正在追踪全部活跃群并解密刷新" : "正在解密刷新微信数据";
+  showToast(`${label}，请稍候（约 12–20 秒）...`);
+  return runWithBusy(btn, trackAll ? "追踪并刷新中" : "刷新中", async () => {
+    try {
+      const res = await api("/api/wechat/refresh", {
+        method: "POST",
+        body: JSON.stringify({ days: 7, track_all: trackAll }),
+      });
+      showToast(`刷新完成：追踪 ${res.groups ?? "?"} 个群，新增 ${res.messages_new ?? 0} 条消息`);
+      await loadDashboard();
+    } catch (err) {
+      showToast("刷新失败：" + err.message);
+    }
+  });
 }
 
 async function openWechatGroupManager() {
   const modal = document.getElementById("wechat-groups-modal");
   modal.classList.remove("hidden");
+  setWgStatus("");
   document.getElementById("wg-list").innerHTML = `<div class="empty">正在读取群配置...</div>`;
   try {
     const data = await api("/api/wechat/groups");
     hydrateGroupDraft(data.tracked || [], data.rooms || []);
     renderGroupManagerList();
+    if ((data.rooms || []).length > 0) {
+      setWgStatus(`已载入 ${(data.rooms || []).length} 个近 30 天活跃微信群（当前追踪 ${(data.tracked || []).length} 个）。勾选后点右下角「保存并刷新微信数据」即可生效。`);
+    } else {
+      setWgStatus("当前仅显示已追踪群；点击「重新扫描全部微信群」可列出本机所有微信群（约 12–18 秒）。");
+    }
   } catch (err) {
+    setWgStatus("加载失败：" + err.message, true);
     document.getElementById("wg-list").innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`;
   }
 }
@@ -912,7 +983,12 @@ function renderGroupManagerList() {
   const q = state.wgSearch.trim().toLowerCase();
   const visible = state.wgDraft.filter((g) => !q || `${g.group} ${g.project} ${g.id}`.toLowerCase().includes(q));
   const checkedCount = state.wgDraft.filter((g) => g.checked).length;
-  document.getElementById("wg-summary").textContent = `已勾选 ${checkedCount} / ${state.wgDraft.length} 个群（未扫描全部群时，可点上方「扫描本机全部微信群」）`;
+  document.getElementById("wg-summary").textContent = `已勾选 ${checkedCount} / ${state.wgDraft.length} 个群`;
+  const selAllBtn = document.getElementById("wg-select-all");
+  if (selAllBtn) {
+    const allVisibleChecked = visible.length > 0 && visible.every((g) => g.checked);
+    selAllBtn.textContent = allVisibleChecked ? "取消全选当前列表" : "全选当前列表";
+  }
   const listEl = document.getElementById("wg-list");
   if (!visible.length) {
     listEl.innerHTML = `<div class="empty">没有匹配的群聊。点击「扫描本机全部微信群」可读取微信内所有群。</div>`;

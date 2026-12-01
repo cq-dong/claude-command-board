@@ -611,6 +611,12 @@ tbody tr:hover { background: #faf9f5; }
 .wx-chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
 .modal-wide { width: min(760px, 100%); }
 .wg-body { padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+.wg-status {
+  padding: 9px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(27, 107, 87, 0.25);
+}
+.wg-status.error { background: var(--urgent-soft); color: var(--urgent); border-color: rgba(180, 35, 42, 0.25); }
+.btn:disabled { opacity: 0.6; cursor: wait; }
 .wg-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
 .wg-list { max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
 .wg-row {
