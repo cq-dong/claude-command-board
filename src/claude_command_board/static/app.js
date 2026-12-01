@@ -206,9 +206,11 @@ const DEFAULT_OFFLINE_DATA = {
 };
 
 const initialViewParam = new URLSearchParams(window.location.search).get("view");
+const LOCAL_API_BASE = window.location.protocol === "file:" ? "http://127.0.0.1:8765" : "";
 const state = {
   data: null,
-  offline: window.location.protocol === "file:",
+  offline: false,
+  apiBase: LOCAL_API_BASE,
   view: ["kanban", "list", "signals", "plans"].includes(initialViewParam) ? initialViewParam : "kanban",
   quickFilter: "all",
   query: "",
@@ -319,7 +321,8 @@ async function api(url, opts = {}) {
   if (state.offline) {
     return handleOfflineApi(url, opts);
   }
-  const res = await fetch(url, {
+  const target = url.startsWith("http") ? url : `${state.apiBase}${url}`;
+  const res = await fetch(target, {
     headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
     ...opts,
   });
@@ -458,6 +461,7 @@ function handleOfflineApi(url, opts) {
 
 async function loadDashboard() {
   try {
+    state.offline = false;
     state.data = await api("/api/dashboard");
   } catch (_) {
     state.offline = true;
