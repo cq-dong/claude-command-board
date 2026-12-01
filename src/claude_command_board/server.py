@@ -126,6 +126,16 @@ class BoardApp:
         prompt = self.store.build_launch_prompt(project_id, matched or pending[:3])
         return {"project_id": project_id, "prompt": prompt}
 
+    def resolve_wechat_board_html(self) -> str | None:
+        """Locate board.html / 看板.html next to wechat_signals_path, or render fallback HTML."""
+        if self.wechat_signals_path:
+            base = self.wechat_signals_path.expanduser().resolve()
+            folder = base if base.is_dir() else base.parent
+            for candidate in (folder / "board.html", folder / "看板.html"):
+                if candidate.is_file():
+                    return candidate.read_text(encoding="utf-8")
+        return None
+
     def export_offline_html(self, out_path: Path) -> Path:
         """Export a self-contained single-file HTML snapshot with inlined CSS, JS, and current dashboard data."""
         html_src = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
@@ -190,6 +200,22 @@ def make_handler(app: BoardApp):
                     return
                 if path == "/api/dashboard":
                     self._send_json(app.get_dashboard())
+                    return
+                if path in ("/wechat", "/wechat/"):
+                    html_text = app.resolve_wechat_board_html()
+                    if html_text is None:
+                        self._send_json(
+                            {"error": "WeChat board HTML not found; pass --wechat-signals pointing to a directory with board.html or 看板.html"},
+                            HTTPStatus.NOT_FOUND,
+                        )
+                        return
+                    data = html_text.encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
                     return
                 if path.startswith("/api/projects/") and path.endswith("/prompt"):
                     pid = path[len("/api/projects/") : -len("/prompt")].strip("/")

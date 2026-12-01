@@ -94,6 +94,9 @@ class ClaudeCommandBoardTests(unittest.TestCase):
             self.assertEqual(promoted["task"]["project_id"], proj["id"])
             self.assertEqual(app.get_dashboard()["stats"]["pending_signals"], 0)
 
+            (root / "board.html").write_text("<html><body>WeChat Board OK</body></html>", encoding="utf-8")
+            self.assertIn("WeChat Board OK", app.resolve_wechat_board_html() or "")
+
     def test_demo_http_api_crud_and_prompt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             app = BoardApp(
