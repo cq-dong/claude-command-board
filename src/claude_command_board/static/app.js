@@ -96,14 +96,65 @@ const DEFAULT_OFFLINE_DATA = {
     health: "离线演示信号",
     window_days: 7,
     total_messages: 286,
+    self_message_count: 14,
+    mentions_me_count: 5,
+    high_relevance_groups: 1,
+    my_active_groups: 2,
     messages_new: 18,
     latest_message_text: "2026-12-01 09:30",
     databases: 1,
     wal_fallbacks: 0,
     seconds: 0.2,
     projects: [
-      { project: "Q4 增长与投放", group: "Q4 增长投放执行群", group_id: "10000000001@chatroom", message_count: 192, candidate_count: 2, latest_text: "2026-12-01 09:30" },
-      { project: "华东客户交付", group: "华东客户交付验收群", group_id: "10000000002@chatroom", message_count: 94, candidate_count: 1, latest_text: "2026-12-01 08:45" },
+      {
+        project: "Q4 增长与投放",
+        group: "Q4 增长投放执行群",
+        group_id: "10000000001@chatroom",
+        message_count: 192,
+        candidate_count: 2,
+        active_senders: 11,
+        self_message_count: 11,
+        mentions_me_count: 4,
+        relevance: { score: 88, level: "高相关", tier: "high", reasons: ["我发言 11 次", "@我/全体 4 次", "待复核事项 2 条", "24h 内活跃"] },
+        topics: ["支付回调", "沙箱环境", "投放预算", "落地页"],
+        summary: "近 7 天共 192 条消息（11 人参与）；热词：支付回调、沙箱环境、投放预算、落地页；我发言 11 条 / 提及我 4 条；含 2 条待复核事项。",
+        top_speakers: [{ sender: "林产品", count: 48, is_self: false }, { sender: "我", count: 11, is_self: true }],
+        recent_messages: [
+          { sent_at_text: "2026-12-01 09:30", sender: "林产品", is_self: false, mentions_me: true, text: "@我方负责人 支付回调接口阻塞了，沙箱环境暂时无法回传事件。" },
+          { sent_at_text: "2026-12-01 09:12", sender: "我", is_self: true, mentions_me: false, text: "收到，我下午先把回调日志抓出来定位。" },
+        ],
+        my_interactions: [
+          { project: "Q4 增长与投放", group: "Q4 增长投放执行群", group_id: "10000000001@chatroom", sent_at_text: "2026-12-01 09:30", sender: "林产品", is_self: false, mentions_me: true, role: "@我/全体", text: "@我方负责人 支付回调接口阻塞了，沙箱环境暂时无法回传事件。" },
+          { project: "Q4 增长与投放", group: "Q4 增长投放执行群", group_id: "10000000001@chatroom", sent_at_text: "2026-12-01 09:12", sender: "我", is_self: true, mentions_me: false, role: "我发送", text: "收到，我下午先把回调日志抓出来定位。" },
+        ],
+        latest_text: "2026-12-01 09:30",
+      },
+      {
+        project: "华东客户交付",
+        group: "华东客户交付验收群",
+        group_id: "10000000002@chatroom",
+        message_count: 94,
+        candidate_count: 1,
+        active_senders: 7,
+        self_message_count: 3,
+        mentions_me_count: 1,
+        relevance: { score: 52, level: "中相关", tier: "medium", reasons: ["我发言 3 次", "@我/全体 1 次", "待复核事项 1 条", "24h 内活跃"] },
+        topics: ["验收报告", "演示链接", "客户反馈"],
+        summary: "近 7 天共 94 条消息（7 人参与）；热词：验收报告、演示链接、客户反馈；我发言 3 条 / 提及我 1 条；含 1 条待复核事项。",
+        top_speakers: [{ sender: "赵交付", count: 32, is_self: false }, { sender: "我", count: 3, is_self: true }],
+        recent_messages: [
+          { sent_at_text: "2026-12-01 08:45", sender: "赵交付", is_self: false, mentions_me: true, text: "@所有人 验收报告与演示链接最晚周四 18:00 前提交给客户方。" },
+        ],
+        my_interactions: [
+          { project: "华东客户交付", group: "华东客户交付验收群", group_id: "10000000002@chatroom", sent_at_text: "2026-12-01 08:45", sender: "赵交付", is_self: false, mentions_me: true, role: "@我/全体", text: "@所有人 验收报告与演示链接最晚周四 18:00 前提交给客户方。" },
+        ],
+        latest_text: "2026-12-01 08:45",
+      },
+    ],
+    my_interactions: [
+      { project: "Q4 增长与投放", group: "Q4 增长投放执行群", group_id: "10000000001@chatroom", sent_at_text: "2026-12-01 09:30", sender: "林产品", is_self: false, mentions_me: true, role: "@我/全体", text: "@我方负责人 支付回调接口阻塞了，沙箱环境暂时无法回传事件。" },
+      { project: "Q4 增长与投放", group: "Q4 增长投放执行群", group_id: "10000000001@chatroom", sent_at_text: "2026-12-01 09:12", sender: "我", is_self: true, mentions_me: false, role: "我发送", text: "收到，我下午先把回调日志抓出来定位。" },
+      { project: "华东客户交付", group: "华东客户交付验收群", group_id: "10000000002@chatroom", sent_at_text: "2026-12-01 08:45", sender: "赵交付", is_self: false, mentions_me: true, role: "@我/全体", text: "@所有人 验收报告与演示链接最晚周四 18:00 前提交给客户方。" },
     ],
     rooms_cache: [
       { id: "10000000001@chatroom", group: "Q4 增长投放执行群", message_count: 192, last_text: "2026-12-01 09:30" },
@@ -165,6 +216,8 @@ const state = {
   wxScopeType: "all",
   wxScopeValue: "all",
   wxKind: "all",
+  wxTab: "overview",
+  wxRelFilter: "all",
   wxQuery: "",
   wgDraft: [],
   wgSearch: "",
@@ -593,24 +646,63 @@ function renderSignals() {
   const wxProjects = sig.projects || [];
   const allItems = sig.items || [];
   const totalMessages = sig.total_messages ?? wxProjects.reduce((a, b) => a + (b.message_count || 0), 0);
+  const totalSelfMessages = sig.self_message_count ?? wxProjects.reduce((a, b) => a + (b.self_message_count || 0), 0);
+  const totalMentionsMe = sig.mentions_me_count ?? wxProjects.reduce((a, b) => a + (b.mentions_me_count || 0), 0);
   const pendingCount = allItems.filter((x) => (x.board_action || "pending") === "pending").length;
   const handledCount = allItems.length - pendingCount;
+
+  const relOf = (gp) => {
+    if (gp.relevance && typeof gp.relevance.score === "number") return gp.relevance;
+    const cand = gp.candidate_count || 0;
+    const selfC = gp.self_message_count || 0;
+    const menC = gp.mentions_me_count || 0;
+    const score = Math.min(100, selfC * 12 + menC * 10 + cand * 6 + (gp.message_count > 0 ? 10 : 0));
+    const tier = score >= 55 ? "high" : score >= 25 ? "medium" : "low";
+    const level = tier === "high" ? "高相关" : tier === "medium" ? "中相关" : "低相关";
+    return { score, level, tier, reasons: cand ? [`待复核事项 ${cand} 条`] : ["近期无直接互动"] };
+  };
+
+  const sortedGroups = [...wxProjects].sort((a, b) => {
+    const ra = relOf(a).score;
+    const rb = relOf(b).score;
+    if (rb !== ra) return rb - ra;
+    return (b.message_count || 0) - (a.message_count || 0);
+  });
+  const highRelCount = sortedGroups.filter((g) => relOf(g).tier === "high").length;
+  const myActiveGroupCount = sortedGroups.filter((g) => (g.self_message_count || 0) > 0 || (g.mentions_me_count || 0) > 0).length;
 
   // Build project aggregation map
   const projAgg = new Map();
   for (const gp of wxProjects) {
     if (!projAgg.has(gp.project)) {
-      projAgg.set(gp.project, { name: gp.project, groups: 0, messages: 0, candidates: 0 });
+      projAgg.set(gp.project, { name: gp.project, groups: 0, messages: 0, candidates: 0, selfCount: 0, mentionCount: 0 });
     }
     const entry = projAgg.get(gp.project);
     entry.groups += 1;
     entry.messages += gp.message_count || 0;
     entry.candidates += gp.candidate_count || 0;
+    entry.selfCount += gp.self_message_count || 0;
+    entry.mentionCount += gp.mentions_me_count || 0;
   }
+
+  const scopedGroups = sortedGroups.filter((gp) => {
+    if (state.wxScopeType === "project" && gp.project !== state.wxScopeValue) return false;
+    if (state.wxScopeType === "group" && gp.group_id !== state.wxScopeValue) return false;
+    return true;
+  });
 
   const scopedItems = allItems.filter((item) => {
     if (state.wxScopeType === "project" && item.project !== state.wxScopeValue) return false;
     if (state.wxScopeType === "group" && item.group_id !== state.wxScopeValue) return false;
+    return true;
+  });
+
+  const allInteractions = (sig.my_interactions && sig.my_interactions.length
+    ? sig.my_interactions
+    : wxProjects.flatMap((gp) => gp.my_interactions || [])
+  ).filter((it) => {
+    if (state.wxScopeType === "project" && it.project !== state.wxScopeValue) return false;
+    if (state.wxScopeType === "group" && it.group_id !== state.wxScopeValue) return false;
     return true;
   });
 
@@ -645,11 +737,15 @@ function renderSignals() {
     }
   }
   scopeButtons.push(`<div class="wx-section-label">按群聊查看 (${wxProjects.length})</div>`);
-  for (const gp of wxProjects) {
+  for (const gp of sortedGroups) {
     const active = state.wxScopeType === "group" && state.wxScopeValue === gp.group_id;
+    const rel = relOf(gp);
+    const myBit = (gp.self_message_count || 0) || (gp.mentions_me_count || 0)
+      ? ` · 我${gp.self_message_count || 0}/@${gp.mentions_me_count || 0}`
+      : "";
     scopeButtons.push(`<button class="wx-scope-btn ${active ? "active" : ""}" data-st="group" data-sv="${esc(gp.group_id)}">
-      <div class="wx-scope-name"><span>${esc(gp.group)}</span><span>${gp.candidate_count || 0}</span></div>
-      <div class="wx-scope-meta">${esc(gp.project)} · ${gp.message_count || 0} 条 · 最新 ${esc(gp.latest_text || "无")}</div>
+      <div class="wx-scope-name"><span>${esc(gp.group)}</span><span class="wx-rel-dot wx-rel-${rel.tier}">${esc(rel.level)}</span></div>
+      <div class="wx-scope-meta">${esc(gp.project)} · ${gp.message_count || 0} 条${myBit}</div>
     </button>`);
   }
 
@@ -706,6 +802,141 @@ function renderSignals() {
         .join("")
     : `<div class="empty">当前筛选条件下没有微信候选事项。</div>`;
 
+  const filteredOverviewGroups = scopedGroups.filter((gp) => {
+    const rel = relOf(gp);
+    if (state.wxRelFilter === "high" && rel.tier !== "high") return false;
+    if (state.wxRelFilter === "mine" && !(gp.self_message_count > 0 || gp.mentions_me_count > 0)) return false;
+    if (state.wxRelFilter === "active" && !(gp.message_count > 0)) return false;
+    if (q) {
+      const hay = `${gp.project} ${gp.group} ${gp.summary || ""} ${(gp.topics || []).join(" ")} ${(gp.top_speakers || []).map((s) => s.sender).join(" ")}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const overviewCardsHtml = filteredOverviewGroups.length
+    ? filteredOverviewGroups
+        .map((gp) => {
+          const rel = relOf(gp);
+          const topicsHtml = (gp.topics || []).length
+            ? `<div class="wx-topic-row">${gp.topics.map((t) => `<span class="tag-chip"># ${esc(t)}</span>`).join("")}</div>`
+            : "";
+          const speakersHtml = (gp.top_speakers || []).length
+            ? `<div class="wx-speaker-row">高频发言：${gp.top_speakers
+                .map((s) => `<span class="wx-speaker-pill ${s.is_self ? "is-self" : ""}">${esc(s.sender)} (${s.count})</span>`)
+                .join("")}</div>`
+            : "";
+          const recentHtml = (gp.recent_messages || []).length
+            ? `<div class="wx-recent-box">${gp.recent_messages
+                .slice(0, state.wxScopeType === "group" ? 5 : 3)
+                .map(
+                  (m) => `<div class="wx-recent-line">
+                    <span class="wx-recent-who ${m.is_self ? "is-self" : m.mentions_me ? "is-mention" : ""}">${esc(m.sender)}${m.is_self ? " (我)" : m.mentions_me ? " (@我)" : ""}</span>
+                    <span class="wx-recent-txt">${esc(m.text)}</span>
+                    <span class="wx-recent-ts">${esc((m.sent_at_text || "").slice(5, 16))}</span>
+                  </div>`
+                )
+                .join("")}</div>`
+            : `<div class="wx-recent-empty">窗口期暂无文本消息预览（点击右上角「立即刷新微信数据」可补全近期聊天气泡）。</div>`;
+          return `<article class="wx-overview-card">
+            <div class="wx-ov-head">
+              <div>
+                <div class="wx-ov-title">
+                  <strong>${esc(gp.group)}</strong>
+                  <span class="tag-chip">${esc(gp.project)}</span>
+                </div>
+                <div class="wx-ov-sub">${gp.message_count || 0} 条消息 · ${gp.active_senders || 0} 人发言 · 最新 ${esc(gp.latest_text || "无")}</div>
+              </div>
+              <div class="wx-ov-score">
+                <span class="wx-rel-badge wx-rel-${rel.tier}">${esc(rel.level)} · ${rel.score}分</span>
+                <button class="btn btn-sm wx-drill-btn" data-gid="${esc(gp.group_id)}">聚焦此群</button>
+              </div>
+            </div>
+            <div class="wx-ov-summary">${esc(gp.summary || `近 ${sig.window_days || 7} 天共 ${gp.message_count || 0} 条群消息。`)}</div>
+            <div class="wx-rel-reasons">
+              <span class="wx-reason-pill mine">我发言 ${gp.self_message_count || 0}</span>
+              <span class="wx-reason-pill mention">@我/全体 ${gp.mentions_me_count || 0}</span>
+              <span class="wx-reason-pill cand">待复核 ${gp.candidate_count || 0}</span>
+              ${(rel.reasons || [])
+                .filter((r) => !/^(我发言|@我|待复核)/.test(r))
+                .map((r) => `<span class="wx-reason-pill">${esc(r)}</span>`)
+                .join("")}
+            </div>
+            ${topicsHtml}
+            ${speakersHtml}
+            ${recentHtml}
+          </article>`;
+        })
+        .join("")
+    : `<div class="empty">当前筛选下没有匹配的群聊概览。</div>`;
+
+  const visibleInteractions = allInteractions.filter((it) => {
+    if (!q) return true;
+    const hay = `${it.project} ${it.group} ${it.sender} ${it.text} ${it.role}`.toLowerCase();
+    return hay.includes(q);
+  });
+  const interactionsHtml = visibleInteractions.length
+    ? visibleInteractions
+        .map(
+          (it) => `<article class="signal-card wx-inter-card">
+            <div class="signal-bar">
+              <div>
+                <span class="pill ${it.is_self ? "prio-low" : "prio-high"}">${esc(it.role || (it.is_self ? "我发送" : "@我/全体"))}</span>
+                <strong style="margin-left:8px;">${esc(it.group)}</strong> · <span style="color:var(--muted);">${esc(it.project)}</span>
+              </div>
+              <span style="font-size:12px;color:var(--muted);">${esc(it.sent_at_text)}</span>
+            </div>
+            <div style="font-size:13.5px;word-break:break-word;">${esc(it.text)}</div>
+            <div style="margin-top:8px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;">
+              <span>发言人：${esc(it.sender)}${it.kind ? ` · 命中：${esc(it.kind)}` : ""}</span>
+              <button class="btn btn-sm wx-drill-btn" data-gid="${esc(it.group_id)}">查看所在群</button>
+            </div>
+          </article>`
+        )
+        .join("")
+    : `<div class="empty">最近 ${sig.window_days || 7} 天在当前范围内暂无「我发送」或「@我/全体」的互动记录。如果刚升级，点右上角「立即刷新微信数据」后会重新识别你的账号发言与提及记录。</div>`;
+
+  const subTabsHtml = `
+    <div class="wx-subtabs">
+      <button class="wx-subtab ${state.wxTab === "overview" ? "active" : ""}" data-tab="overview">近期群聊概览与相关性 (${scopedGroups.length})</button>
+      <button class="wx-subtab ${state.wxTab === "interactions" ? "active" : ""}" data-tab="interactions">我的互动 (${allInteractions.length})</button>
+      <button class="wx-subtab ${state.wxTab === "signals" ? "active" : ""}" data-tab="signals">待复核项目事项 (${scopedItems.length})</button>
+    </div>
+  `;
+
+  let mainPanelHtml = "";
+  if (state.wxTab === "overview") {
+    const relChips = [
+      ["all", `全部群 (${scopedGroups.length})`],
+      ["high", `高相关 (${scopedGroups.filter((g) => relOf(g).tier === "high").length})`],
+      ["mine", `有我互动 (${scopedGroups.filter((g) => (g.self_message_count || 0) > 0 || (g.mentions_me_count || 0) > 0).length})`],
+      ["active", `有新消息 (${scopedGroups.filter((g) => (g.message_count || 0) > 0).length})`],
+    ];
+    mainPanelHtml = `
+      <div class="wx-toolbar">
+        <div class="wx-chips">${relChips.map(([k, lbl]) => `<button class="wx-rel-chip ${state.wxRelFilter === k ? "active" : ""}" data-rel="${k}">${esc(lbl)}</button>`).join("")}</div>
+        <input id="wx-search-input" class="input" style="width:230px;" type="search" value="${esc(state.wxQuery)}" placeholder="筛选群名、热词或发言人" />
+      </div>
+      <div class="wx-overview-grid">${overviewCardsHtml}</div>
+    `;
+  } else if (state.wxTab === "interactions") {
+    mainPanelHtml = `
+      <div class="wx-toolbar">
+        <div style="font-size:12.5px;color:var(--muted);">汇总你在追踪群里发出的消息与被 @/全体提及的动态</div>
+        <input id="wx-search-input" class="input" style="width:230px;" type="search" value="${esc(state.wxQuery)}" placeholder="筛选互动内容、群名或发言人" />
+      </div>
+      <div class="signal-list">${interactionsHtml}</div>
+    `;
+  } else {
+    mainPanelHtml = `
+      <div class="wx-toolbar">
+        <div class="wx-chips">${chipsHtml}</div>
+        <input id="wx-search-input" class="input" style="width:230px;" type="search" value="${esc(state.wxQuery)}" placeholder="筛选原文、发言人或群名" />
+      </div>
+      <div class="signal-list">${cardsHtml}</div>
+    `;
+  }
+
   const warnHtml = sig.warning
     ? `<div class="banner" style="margin-bottom:14px;"><span><strong>同步提示：</strong>${esc(sig.warning)}</span></div>`
     : "";
@@ -724,10 +955,10 @@ function renderSignals() {
     </div>
     ${warnHtml}
     <section class="wx-metrics">
-      <div class="stat-card"><div class="stat-label">追踪群数</div><div class="stat-val">${wxProjects.length}</div><div class="stat-sub">最近 ${sig.window_days || 7} 天窗口</div></div>
+      <div class="stat-card"><div class="stat-label">追踪群 / 高相关</div><div class="stat-val">${wxProjects.length} / ${highRelCount}</div><div class="stat-sub">最近 ${sig.window_days || 7} 天 · ${myActiveGroupCount} 个群有我互动</div></div>
       <div class="stat-card"><div class="stat-label">窗口期群消息</div><div class="stat-val">${totalMessages}</div><div class="stat-sub">本轮新增 ${sig.messages_new || 0} 条 · 最新 ${esc(sig.latest_message_text || "无")}</div></div>
+      <div class="stat-card"><div class="stat-label">我的互动 (发/@我)</div><div class="stat-val">${totalSelfMessages} / ${totalMentionsMe}</div><div class="stat-sub">我发送 ${totalSelfMessages} 条 · @我/全体 ${totalMentionsMe} 条</div></div>
       <div class="stat-card"><div class="stat-label">待复核事项</div><div class="stat-val">${allItems.length}</div><div class="stat-sub">已处理 ${handledCount} 条 · 待处理 ${pendingCount} 条</div></div>
-      <div class="stat-card"><div class="stat-label">本轮刷新耗时</div><div class="stat-val">${esc(sig.seconds || 0)}s</div><div class="stat-sub">解密 ${sig.databases || 0} 库 · WAL 回退 ${sig.wal_fallbacks || 0}</div></div>
     </section>
     <div class="wx-layout">
       <aside class="wx-panel">
@@ -735,11 +966,8 @@ function renderSignals() {
         <div class="wx-scope-list">${scopeButtons.join("")}</div>
       </aside>
       <section>
-        <div class="wx-toolbar">
-          <div class="wx-chips">${chipsHtml}</div>
-          <input id="wx-search-input" class="input" style="width:230px;" type="search" value="${esc(state.wxQuery)}" placeholder="筛选原文、发言人或群名" />
-        </div>
-        <div class="signal-list">${cardsHtml}</div>
+        ${subTabsHtml}
+        ${mainPanelHtml}
       </section>
     </div>
   `;
@@ -751,16 +979,39 @@ function renderSignals() {
       renderSignals();
     })
   );
+  el.querySelectorAll(".wx-subtab").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.wxTab = b.dataset.tab;
+      renderSignals();
+    })
+  );
+  el.querySelectorAll(".wx-rel-chip").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.wxRelFilter = b.dataset.rel;
+      renderSignals();
+    })
+  );
+  el.querySelectorAll(".wx-drill-btn").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.wxScopeType = "group";
+      state.wxScopeValue = b.dataset.gid;
+      state.wxTab = "overview";
+      renderSignals();
+    })
+  );
   el.querySelectorAll(".wx-chip").forEach((b) =>
     b.addEventListener("click", () => {
       state.wxKind = b.dataset.kind;
       renderSignals();
     })
   );
-  el.querySelector("#wx-search-input").addEventListener("input", (e) => {
-    state.wxQuery = e.target.value;
-    renderSignals();
-  });
+  const wxSearchEl = el.querySelector("#wx-search-input");
+  if (wxSearchEl) {
+    wxSearchEl.addEventListener("input", (e) => {
+      state.wxQuery = e.target.value;
+      renderSignals();
+    });
+  }
   el.querySelector("#btn-wx-manage").addEventListener("click", openWechatGroupManager);
   el.querySelector("#btn-wx-manage-side").addEventListener("click", openWechatGroupManager);
   el.querySelector("#btn-wx-refresh").addEventListener("click", () => triggerWechatRefresh(false));

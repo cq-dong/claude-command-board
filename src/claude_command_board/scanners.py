@@ -226,7 +226,7 @@ def scan_workspaces(workspace_dirs: list[Path], claude_dir: Path) -> dict[str, A
 def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
     """Read signals, per-group counts, status metadata, and cached room list from wechat-sync-kit."""
     if not signals_path:
-        return {"enabled": False, "source": "", "root": "", "health": "未接入", "projects": [], "rooms_cache": [], "items": []}
+        return {"enabled": False, "source": "", "root": "", "health": "未接入", "projects": [], "rooms_cache": [], "my_interactions": [], "items": []}
     p = signals_path.expanduser().resolve()
     if p.is_dir():
         if (p / "signals.json").is_file():
@@ -234,7 +234,7 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
         elif (p / "project.db").is_file():
             p = p / "project.db"
     if not p.is_file():
-        return {"enabled": False, "source": str(p), "root": str(p.parent), "health": "文件不存在", "projects": [], "rooms_cache": [], "items": []}
+        return {"enabled": False, "source": str(p), "root": str(p.parent), "health": "文件不存在", "projects": [], "rooms_cache": [], "my_interactions": [], "items": []}
 
     root_dir = p.parent
     rooms_cache: list[dict[str, Any]] = []
@@ -253,6 +253,41 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
         except (OSError, json.JSONDecodeError):
             status_meta = {}
 
+    # Prefer sibling signals.json when user passes project.db, if signals.json has rich overview fields and is up to date
+    sibling_signals = root_dir / "signals.json"
+    if p.suffix == ".db" and sibling_signals.is_file():
+        try:
+            sig_data = json.loads(sibling_signals.read_text(encoding="utf-8"))
+            if isinstance(sig_data, dict) and isinstance(sig_data.get("projects"), list):
+                has_rich = any("relevance" in gp for gp in sig_data.get("projects", [])) or not sig_data.get("projects")
+                if has_rich:
+                    return {
+                        "enabled": True,
+                        "source": str(sibling_signals),
+                        "root": str(root_dir),
+                        "health": sig_data.get("health", status_meta.get("health", "可用")),
+                        "warning": sig_data.get("warning", status_meta.get("warning")),
+                        "generated_at_text": sig_data.get("generated_at_text", ""),
+                        "last_usable_text": sig_data.get("last_usable_text", ""),
+                        "window_days": sig_data.get("window_days", 7),
+                        "total_messages": sig_data.get("total_messages", 0),
+                        "self_message_count": sig_data.get("self_message_count", 0),
+                        "mentions_me_count": sig_data.get("mentions_me_count", 0),
+                        "high_relevance_groups": sig_data.get("high_relevance_groups", 0),
+                        "my_active_groups": sig_data.get("my_active_groups", 0),
+                        "messages_new": sig_data.get("messages_new", 0),
+                        "latest_message_text": sig_data.get("latest_message_text", "无"),
+                        "databases": sig_data.get("databases", 0),
+                        "wal_fallbacks": sig_data.get("wal_fallbacks", 0),
+                        "seconds": sig_data.get("seconds", 0),
+                        "projects": sig_data.get("projects", []),
+                        "my_interactions": sig_data.get("my_interactions", []),
+                        "rooms_cache": rooms_cache,
+                        "items": sig_data.get("items", []),
+                    }
+        except (OSError, json.JSONDecodeError):
+            pass
+
     if p.suffix == ".json":
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
@@ -266,17 +301,22 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
                 "last_usable_text": data.get("last_usable_text", ""),
                 "window_days": data.get("window_days", 7),
                 "total_messages": data.get("total_messages", 0),
+                "self_message_count": data.get("self_message_count", 0),
+                "mentions_me_count": data.get("mentions_me_count", 0),
+                "high_relevance_groups": data.get("high_relevance_groups", 0),
+                "my_active_groups": data.get("my_active_groups", 0),
                 "messages_new": data.get("messages_new", 0),
                 "latest_message_text": data.get("latest_message_text", "无"),
                 "databases": data.get("databases", 0),
                 "wal_fallbacks": data.get("wal_fallbacks", 0),
                 "seconds": data.get("seconds", 0),
                 "projects": data.get("projects", []),
+                "my_interactions": data.get("my_interactions", []),
                 "rooms_cache": rooms_cache,
                 "items": data.get("items", []),
             }
         except (OSError, json.JSONDecodeError) as exc:
-            return {"enabled": False, "source": str(p), "root": str(root_dir), "health": f"读取失败: {exc}", "projects": [], "rooms_cache": rooms_cache, "items": []}
+            return {"enabled": False, "source": str(p), "root": str(root_dir), "health": f"读取失败: {exc}", "projects": [], "rooms_cache": rooms_cache, "my_interactions": [], "items": []}
 
     if p.suffix == ".db":
         projects_cfg = root_dir / "projects.json"
@@ -462,14 +502,67 @@ def build_demo_dataset() -> dict[str, Any]:
         "last_usable_text": _fmt_ts(now),
         "window_days": 7,
         "total_messages": 286,
+        "self_message_count": 14,
+        "mentions_me_count": 5,
+        "high_relevance_groups": 1,
+        "my_active_groups": 2,
         "messages_new": 18,
         "latest_message_text": _fmt_ts(now - 3600),
         "databases": 1,
         "wal_fallbacks": 0,
         "seconds": 0.2,
         "projects": [
-            {"project": "Q4 增长与投放", "group": "Q4 增长投放执行群", "group_id": "10000000001@chatroom", "message_count": 192, "candidate_count": 2, "latest_text": _fmt_ts(now - 3600)},
-            {"project": "华东客户交付", "group": "华东客户交付验收群", "group_id": "10000000002@chatroom", "message_count": 94, "candidate_count": 1, "latest_text": _fmt_ts(now - 7200)},
+            {
+                "project": "Q4 增长与投放",
+                "group": "Q4 增长投放执行群",
+                "group_id": "10000000001@chatroom",
+                "message_count": 192,
+                "candidate_count": 2,
+                "active_senders": 11,
+                "self_message_count": 11,
+                "mentions_me_count": 4,
+                "relevance": {"score": 88, "level": "高相关", "tier": "high", "reasons": ["我发言 11 次", "@我/全体 4 次", "待复核事项 2 条", "24h 内活跃"]},
+                "topics": ["支付回调", "沙箱环境", "投放预算", "落地页"],
+                "summary": "近 7 天共 192 条消息（11 人参与）；热词：支付回调、沙箱环境、投放预算、落地页；我发言 11 条 / 提及我 4 条；含 2 条待复核事项。",
+                "top_speakers": [{"sender": "林产品", "count": 48, "is_self": False}, {"sender": "我", "count": 11, "is_self": True}, {"sender": "张运营", "count": 39, "is_self": False}],
+                "recent_messages": [
+                    {"sent_at": now - 3600, "sent_at_text": _fmt_ts(now - 3600), "sender": "林产品", "is_self": False, "mentions_me": True, "text": "@我方负责人 支付回调接口阻塞了，沙箱环境暂时无法回传事件。"},
+                    {"sent_at": now - 4200, "sent_at_text": _fmt_ts(now - 4200), "sender": "我", "is_self": True, "mentions_me": False, "text": "收到，我下午先把回调日志抓出来定位。"},
+                ],
+                "my_interactions": [
+                    {"project": "Q4 增长与投放", "group": "Q4 增长投放执行群", "group_id": "10000000001@chatroom", "sent_at": now - 3600, "sent_at_text": _fmt_ts(now - 3600), "sender": "林产品", "is_self": False, "mentions_me": True, "role": "@我/全体", "text": "@我方负责人 支付回调接口阻塞了，沙箱环境暂时无法回传事件。"},
+                    {"project": "Q4 增长与投放", "group": "Q4 增长投放执行群", "group_id": "10000000001@chatroom", "sent_at": now - 4200, "sent_at_text": _fmt_ts(now - 4200), "sender": "我", "is_self": True, "mentions_me": False, "role": "我发送", "text": "收到，我下午先把回调日志抓出来定位。"},
+                ],
+                "latest_at": now - 3600,
+                "latest_text": _fmt_ts(now - 3600),
+            },
+            {
+                "project": "华东客户交付",
+                "group": "华东客户交付验收群",
+                "group_id": "10000000002@chatroom",
+                "message_count": 94,
+                "candidate_count": 1,
+                "active_senders": 7,
+                "self_message_count": 3,
+                "mentions_me_count": 1,
+                "relevance": {"score": 52, "level": "中相关", "tier": "medium", "reasons": ["我发言 3 次", "@我/全体 1 次", "待复核事项 1 条", "24h 内活跃"]},
+                "topics": ["验收报告", "演示链接", "客户反馈"],
+                "summary": "近 7 天共 94 条消息（7 人参与）；热词：验收报告、演示链接、客户反馈；我发言 3 条 / 提及我 1 条；含 1 条待复核事项。",
+                "top_speakers": [{"sender": "赵交付", "count": 32, "is_self": False}, {"sender": "我", "count": 3, "is_self": True}],
+                "recent_messages": [
+                    {"sent_at": now - 7200, "sent_at_text": _fmt_ts(now - 7200), "sender": "赵交付", "is_self": False, "mentions_me": True, "text": "@所有人 验收报告与演示链接最晚周四 18:00 前提交给客户方。"},
+                ],
+                "my_interactions": [
+                    {"project": "华东客户交付", "group": "华东客户交付验收群", "group_id": "10000000002@chatroom", "sent_at": now - 7200, "sent_at_text": _fmt_ts(now - 7200), "sender": "赵交付", "is_self": False, "mentions_me": True, "role": "@我/全体", "text": "@所有人 验收报告与演示链接最晚周四 18:00 前提交给客户方。"},
+                ],
+                "latest_at": now - 7200,
+                "latest_text": _fmt_ts(now - 7200),
+            },
+        ],
+        "my_interactions": [
+            {"project": "Q4 增长与投放", "group": "Q4 增长投放执行群", "group_id": "10000000001@chatroom", "sent_at": now - 3600, "sent_at_text": _fmt_ts(now - 3600), "sender": "林产品", "is_self": False, "mentions_me": True, "role": "@我/全体", "text": "@我方负责人 支付回调接口阻塞了，沙箱环境暂时无法回传事件。"},
+            {"project": "Q4 增长与投放", "group": "Q4 增长投放执行群", "group_id": "10000000001@chatroom", "sent_at": now - 4200, "sent_at_text": _fmt_ts(now - 4200), "sender": "我", "is_self": True, "mentions_me": False, "role": "我发送", "text": "收到，我下午先把回调日志抓出来定位。"},
+            {"project": "华东客户交付", "group": "华东客户交付验收群", "group_id": "10000000002@chatroom", "sent_at": now - 7200, "sent_at_text": _fmt_ts(now - 7200), "sender": "赵交付", "is_self": False, "mentions_me": True, "role": "@我/全体", "text": "@所有人 验收报告与演示链接最晚周四 18:00 前提交给客户方。"},
         ],
         "rooms_cache": [
             {"id": "10000000001@chatroom", "group": "Q4 增长投放执行群", "message_count": 192, "last_text": _fmt_ts(now - 3600)},
