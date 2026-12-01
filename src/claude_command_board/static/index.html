@@ -144,6 +144,37 @@
     </div>
   </div>
 
+  <!-- WeChat Group Manager Modal -->
+  <div class="modal hidden" id="wechat-groups-modal" aria-hidden="true">
+    <div class="modal-card modal-wide">
+      <div class="drawer-head">
+        <div>
+          <h3>管理微信追踪群聊</h3>
+          <div class="drawer-sub">可勾选任意群聊、修改归属项目，或点击「一键追踪全部活跃群」自动纳管</div>
+        </div>
+        <button class="btn-icon" id="wg-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="wg-body">
+        <div class="wg-toolbar">
+          <input id="wg-search" class="input" style="max-width:260px;" type="search" placeholder="筛选群名或项目..." />
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn btn-sm" id="wg-discover">扫描本机全部微信群</button>
+            <button type="button" class="btn btn-sm" id="wg-select-all">全选当前列表</button>
+            <button type="button" class="btn btn-sm" id="wg-track-all-now">一键追踪全部活跃群并刷新</button>
+          </div>
+        </div>
+        <div id="wg-list" class="wg-list"></div>
+        <div class="wg-footer">
+          <span id="wg-summary" style="font-size:12px;color:var(--muted);">已选择 0 个群</span>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn" id="wg-cancel">取消</button>
+            <button type="button" class="btn btn-primary" id="wg-save">保存并刷新微信数据</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast"></div>
   <script src="./app.js"></script>
 </body>

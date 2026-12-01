@@ -152,6 +152,23 @@ class ClaudeCommandBoardTests(unittest.TestCase):
                 self.assertEqual(code, 200)
                 self.assertTrue(deleted["deleted"])
 
+                code, wg = http_json(f"{base}/api/wechat/groups")
+                self.assertEqual(code, 200)
+                self.assertGreaterEqual(len(wg["tracked"]), 2)
+                self.assertGreaterEqual(len(wg["rooms"]), 4)
+
+                code, saved = http_json(
+                    f"{base}/api/wechat/groups",
+                    method="PUT",
+                    payload={"groups": [{"id": r["id"], "group": r["group"], "project": "全部微信群"} for r in wg["rooms"]]},
+                )
+                self.assertEqual(code, 200)
+                self.assertEqual(saved["saved"], len(wg["rooms"]))
+
+                code, ref = http_json(f"{base}/api/wechat/refresh", method="POST", payload={"days": 7, "track_all": True})
+                self.assertEqual(code, 200)
+                self.assertTrue(ref["ok"])
+
                 exported = app.export_offline_html(Path(tmp) / "offline.html")
                 self.assertTrue(exported.exists())
                 content = exported.read_text(encoding="utf-8")

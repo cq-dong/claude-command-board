@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import subprocess
+import sys
+import tempfile
 import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -126,6 +129,129 @@ class BoardApp:
         prompt = self.store.build_launch_prompt(project_id, matched or pending[:3])
         return {"project_id": project_id, "prompt": prompt}
 
+    def _wechat_root(self) -> Path | None:
+        if not self.wechat_signals_path:
+            return None
+        p = self.wechat_signals_path.expanduser().resolve()
+        return p if p.is_dir() else p.parent
+
+    def _wechat_python_and_env(self, root: Path) -> tuple[str, dict[str, str]]:
+        env = dict(os.environ)
+        kit_candidates = [
+            os.environ.get("WECHAT_SYNC_KIT_SRC"),
+            str(Path(__file__).resolve().parents[3] / "wechat-sync-kit" / "src"),
+        ]
+        extra_paths = [p for p in kit_candidates if p and Path(p).is_dir()]
+        if extra_paths:
+            prev = env.get("PYTHONPATH", "")
+            env["PYTHONPATH"] = os.pathsep.join(extra_paths + ([prev] if prev else []))
+        venv_py = root / "runtime" / "venv" / "bin" / "python"
+        py_bin = str(venv_py) if venv_py.is_file() else sys.executable
+        return py_bin, env
+
+    def get_wechat_groups(self) -> dict[str, Any]:
+        if self.demo:
+            tracked = [
+                {"id": p["group_id"], "group": p["group"], "project": p["project"]}
+                for p in self.signals_bundle.get("projects", [])
+            ]
+            return {"root": "demo://", "tracked": tracked, "rooms": self.signals_bundle.get("rooms_cache", [])}
+        root = self._wechat_root()
+        if not root:
+            return {"root": "", "tracked": [], "rooms": []}
+        tracked: list[dict[str, str]] = []
+        cfg = root / "projects.json"
+        if cfg.is_file():
+            try:
+                tracked = json.loads(cfg.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                tracked = []
+        rooms: list[dict[str, Any]] = []
+        cache_path = root / "rooms_cache.json"
+        if cache_path.is_file():
+            try:
+                rooms = json.loads(cache_path.read_text(encoding="utf-8")).get("rooms", [])
+            except (OSError, json.JSONDecodeError):
+                rooms = []
+        return {"root": str(root), "tracked": tracked, "rooms": rooms}
+
+    def save_wechat_groups(self, groups: list[dict[str, Any]]) -> dict[str, Any]:
+        cleaned = [
+            {
+                "id": str(g["id"]).strip(),
+                "group": str(g.get("group") or g["id"]).strip(),
+                "project": str(g.get("project") or "全部微信群").strip(),
+            }
+            for g in groups
+            if isinstance(g, dict) and str(g.get("id") or "").strip()
+        ]
+        if self.demo:
+            self.signals_bundle["projects"] = [
+                {
+                    "project": g["project"],
+                    "group": g["group"],
+                    "group_id": g["id"],
+                    "message_count": next((r.get("message_count", 0) for r in self.signals_bundle.get("rooms_cache", []) if r["id"] == g["id"]), 0),
+                    "candidate_count": sum(1 for it in self.signals_bundle.get("items", []) if it.get("group_id") == g["id"]),
+                    "latest_text": "刚刚",
+                }
+                for g in cleaned
+            ]
+            return {"saved": len(cleaned), "mode": "demo"}
+        root = self._wechat_root()
+        if not root:
+            raise ValueError("未配置微信信号目录 (--wechat-signals)")
+        root.mkdir(parents=True, exist_ok=True)
+        target = root / "projects.json"
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=root, delete=False) as tf:
+            tf.write(json.dumps(cleaned, ensure_ascii=False, indent=2) + "\n")
+            tmp_path = Path(tf.name)
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, target)
+        self.signals_bundle = scanners.load_wechat_signals(self.wechat_signals_path)
+        return {"saved": len(cleaned), "path": str(target)}
+
+    def discover_wechat_groups(self, days: int = 30) -> dict[str, Any]:
+        if self.demo:
+            rooms = self.signals_bundle.get("rooms_cache", [])
+            return {"count": len(rooms), "rooms": rooms, "mode": "demo"}
+        root = self._wechat_root()
+        if not root:
+            raise ValueError("未配置微信信号目录 (--wechat-signals)")
+        py_bin, env = self._wechat_python_and_env(root)
+        cmd = [py_bin, "-m", "wechat_sync_kit.cli", "--root", str(root), "discover-groups", "--days", str(days)]
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=180, check=False)
+        if proc.returncode != 0:
+            raise RuntimeError((proc.stderr or proc.stdout or "discover-groups 执行失败").strip()[-400:])
+        data = json.loads(proc.stdout)
+        self.signals_bundle = scanners.load_wechat_signals(self.wechat_signals_path)
+        return data
+
+    def refresh_wechat(self, *, days: int = 7, track_all: bool = False) -> dict[str, Any]:
+        if self.demo:
+            if track_all:
+                rooms = self.signals_bundle.get("rooms_cache", [])
+                self.save_wechat_groups([{"id": r["id"], "group": r["group"], "project": "全部微信群"} for r in rooms])
+            return {"ok": True, "mode": "demo", "track_all": track_all, "groups": len(self.signals_bundle.get("projects", []))}
+        root = self._wechat_root()
+        if not root:
+            raise ValueError("未配置微信信号目录 (--wechat-signals)")
+        py_bin, env = self._wechat_python_and_env(root)
+        cmd = [py_bin, "-m", "wechat_sync_kit.cli", "--root", str(root), "refresh", "--days", str(days)]
+        if track_all:
+            cmd.append("--track-all")
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=240, check=False)
+        if proc.returncode != 0:
+            raise RuntimeError((proc.stderr or proc.stdout or "微信刷新失败").strip()[-400:])
+        res = json.loads(proc.stdout)
+        # Keep legacy 看板.html in sync if present
+        board_html = root / "board.html"
+        legacy_html = root / "看板.html"
+        if board_html.is_file() and legacy_html.exists():
+            legacy_html.write_text(board_html.read_text(encoding="utf-8"), encoding="utf-8")
+        self.signals_bundle = scanners.load_wechat_signals(self.wechat_signals_path)
+        return res
+
     def resolve_wechat_board_html(self) -> str | None:
         """Locate board.html / 看板.html next to wechat_signals_path, or render fallback HTML."""
         if self.wechat_signals_path:
@@ -201,7 +327,15 @@ def make_handler(app: BoardApp):
                 if path == "/api/dashboard":
                     self._send_json(app.get_dashboard())
                     return
+                if path == "/api/wechat/groups":
+                    self._send_json(app.get_wechat_groups())
+                    return
                 if path in ("/wechat", "/wechat/"):
+                    self.send_response(HTTPStatus.FOUND)
+                    self.send_header("Location", "/?view=signals")
+                    self.end_headers()
+                    return
+                if path == "/wechat/static":
                     html_text = app.resolve_wechat_board_html()
                     if html_text is None:
                         self._send_json(
@@ -260,9 +394,42 @@ def make_handler(app: BoardApp):
                     uid = str(body.get("uid") or "")
                     self._send_json(app.store.record_signal_action(uid, "dismissed"))
                     return
+                if path == "/api/signals/status":
+                    body = self._read_json()
+                    uid = str(body.get("uid") or "")
+                    action = str(body.get("action") or "reviewed")
+                    self._send_json(app.store.record_signal_action(uid, action))
+                    return
+                if path == "/api/wechat/discover":
+                    body = self._read_json()
+                    days = int(body.get("days", 30))
+                    self._send_json(app.discover_wechat_groups(days=days))
+                    return
+                if path == "/api/wechat/refresh":
+                    body = self._read_json()
+                    days = int(body.get("days", 7))
+                    track_all = bool(body.get("track_all", False))
+                    self._send_json(app.refresh_wechat(days=days, track_all=track_all))
+                    return
                 self._send_json({"error": "Unknown endpoint"}, HTTPStatus.NOT_FOUND)
             except KeyError as exc:
                 self._send_json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
+            except (ValueError, json.JSONDecodeError) as exc:
+                self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            except RuntimeError as exc:
+                self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+        def do_PUT(self) -> None:  # noqa: N802
+            path = urllib.parse.urlparse(self.path).path
+            try:
+                body = self._read_json()
+                if path == "/api/wechat/groups":
+                    groups = body.get("groups")
+                    if not isinstance(groups, list):
+                        raise ValueError("groups 必须是数组")
+                    self._send_json(app.save_wechat_groups(groups))
+                    return
+                self._send_json({"error": "Unknown endpoint"}, HTTPStatus.NOT_FOUND)
             except (ValueError, json.JSONDecodeError) as exc:
                 self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
 

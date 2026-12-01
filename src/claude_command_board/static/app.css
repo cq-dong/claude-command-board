@@ -574,6 +574,51 @@ tbody tr:hover { background: #faf9f5; }
 .signal-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .signal-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); }
 
+/* WeChat Board Layout inside Inbox */
+.wx-headbar {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 12px; margin-bottom: 14px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+.wx-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wx-metrics {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px;
+}
+.wx-layout {
+  display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start;
+}
+.wx-panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px; box-shadow: var(--shadow-sm);
+}
+.wx-panel-title { margin: 0 0 10px; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+.wx-scope-list { display: flex; flex-direction: column; gap: 6px; max-height: 620px; overflow-y: auto; }
+.wx-scope-btn {
+  width: 100%; text-align: left; background: transparent; border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 11px; cursor: pointer; color: inherit;
+}
+.wx-scope-btn:hover { background: var(--surface-alt); }
+.wx-scope-btn.active { background: var(--accent-soft); border-color: var(--accent); }
+.wx-scope-name { font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+.wx-scope-meta { margin-top: 3px; font-size: 11px; color: var(--muted); }
+.wx-section-label { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.wx-toolbar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.wx-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.wx-chip {
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 999px; padding: 5px 11px; font-size: 12px; cursor: pointer;
+}
+.wx-chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+.modal-wide { width: min(760px, 100%); }
+.wg-body { padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+.wg-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.wg-list { max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.wg-row {
+  display: grid; grid-template-columns: 24px minmax(0, 1.3fr) 170px auto; gap: 10px; align-items: center;
+  padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: #faf9f5;
+}
+.wg-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }
+
 .plans-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
 .empty {
@@ -645,6 +690,8 @@ tbody tr:hover { background: #faf9f5; }
   .sidebar { position: static; height: auto; }
   .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .kanban { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wx-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wx-layout { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 680px) {

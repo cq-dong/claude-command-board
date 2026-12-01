@@ -94,11 +94,30 @@ const DEFAULT_OFFLINE_DATA = {
   signals: {
     enabled: true,
     health: "离线演示信号",
+    window_days: 7,
+    total_messages: 286,
+    messages_new: 18,
+    latest_message_text: "2026-12-01 09:30",
+    databases: 1,
+    wal_fallbacks: 0,
+    seconds: 0.2,
+    projects: [
+      { project: "Q4 增长与投放", group: "Q4 增长投放执行群", group_id: "10000000001@chatroom", message_count: 192, candidate_count: 2, latest_text: "2026-12-01 09:30" },
+      { project: "华东客户交付", group: "华东客户交付验收群", group_id: "10000000002@chatroom", message_count: 94, candidate_count: 1, latest_text: "2026-12-01 08:45" },
+    ],
+    rooms_cache: [
+      { id: "10000000001@chatroom", group: "Q4 增长投放执行群", message_count: 192, last_text: "2026-12-01 09:30" },
+      { id: "10000000002@chatroom", group: "华东客户交付验收群", message_count: 94, last_text: "2026-12-01 08:45" },
+      { id: "10000000003@chatroom", group: "素材设计与审稿群", message_count: 64, last_text: "2026-12-01 07:10" },
+    ],
     items: [
       {
         uid: "10000000001@chatroom:message_0.db:101",
         project: "Q4 增长与投放",
         group: "Q4 增长投放执行群",
+        group_id: "10000000001@chatroom",
+        source: "message_0.db",
+        message_id: 101,
         kind: "风险或变更候选",
         sender: "林产品",
         sent_at_text: "2026-12-01 09:30",
@@ -109,6 +128,9 @@ const DEFAULT_OFFLINE_DATA = {
         uid: "10000000002@chatroom:message_0.db:205",
         project: "华东客户交付",
         group: "华东客户交付验收群",
+        group_id: "10000000002@chatroom",
+        source: "message_0.db",
+        message_id: 205,
         kind: "截止候选",
         sender: "赵交付",
         sent_at_text: "2026-12-01 08:45",
@@ -119,6 +141,9 @@ const DEFAULT_OFFLINE_DATA = {
         uid: "10000000001@chatroom:message_0.db:108",
         project: "Q4 增长与投放",
         group: "Q4 增长投放执行群",
+        group_id: "10000000001@chatroom",
+        source: "message_0.db",
+        message_id: 108,
         kind: "行动候选",
         sender: "陈运营",
         sent_at_text: "2026-12-01 08:10",
@@ -129,13 +154,20 @@ const DEFAULT_OFFLINE_DATA = {
   },
 };
 
+const initialViewParam = new URLSearchParams(window.location.search).get("view");
 const state = {
   data: null,
   offline: window.location.protocol === "file:",
-  view: "kanban",
+  view: ["kanban", "list", "signals", "plans"].includes(initialViewParam) ? initialViewParam : "kanban",
   quickFilter: "all",
   query: "",
   activeProjectId: null,
+  wxScopeType: "all",
+  wxScopeValue: "all",
+  wxKind: "all",
+  wxQuery: "",
+  wgDraft: [],
+  wgSearch: "",
 };
 
 const STATUS_COLUMNS = [
@@ -338,6 +370,36 @@ function handleOfflineApi(url, opts) {
     }
     return { ok: true };
   }
+  if (url === "/api/signals/status" && method === "POST") {
+    const sig = (state.data.signals.items || []).find((x) => x.uid === body.uid);
+    if (sig) {
+      sig.board_action = body.action || "reviewed";
+      saveOfflineData();
+    }
+    return { ok: true };
+  }
+  if (url === "/api/wechat/groups" && method === "GET") {
+    const tracked = (state.data.signals?.projects || []).map((p) => ({ id: p.group_id, group: p.group, project: p.project }));
+    return { root: "offline://", tracked, rooms: state.data.signals?.rooms_cache || [] };
+  }
+  if (url === "/api/wechat/groups" && method === "PUT") {
+    state.data.signals.projects = (body.groups || []).map((g) => ({
+      group_id: g.id,
+      group: g.group,
+      project: g.project,
+      message_count: 0,
+      candidate_count: (state.data.signals.items || []).filter((it) => it.group_id === g.id).length,
+      latest_text: "离线",
+    }));
+    saveOfflineData();
+    return { saved: state.data.signals.projects.length };
+  }
+  if (url === "/api/wechat/discover" && method === "POST") {
+    return { rooms: state.data.signals?.rooms_cache || [] };
+  }
+  if (url === "/api/wechat/refresh" && method === "POST") {
+    return { ok: true };
+  }
   return {};
 }
 
@@ -393,6 +455,7 @@ function renderChrome() {
   document.getElementById("badge-signals").textContent = s.pending_signals;
   document.getElementById("badge-plans").textContent = s.plans_count;
 
+  document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.view === state.view));
   const [vt, vs] = VIEW_META[state.view] || VIEW_META.kanban;
   document.getElementById("view-title").textContent = vt;
   document.getElementById("mode-subtitle").textContent = vs;
@@ -488,7 +551,55 @@ function renderKanban() {
         body: JSON.stringify({ status: targetStatus }),
       });
       showToast(`已移动到 ${targetStatus}`);
-      await loadDashboard();
+      await // Sync initial sidebar active tab when opened via ?view=signals
+document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.view === state.view));
+
+const wgModal = document.getElementById("wechat-groups-modal");
+const closeWgModal = () => wgModal.classList.add("hidden");
+document.getElementById("wg-close").addEventListener("click", closeWgModal);
+document.getElementById("wg-cancel").addEventListener("click", closeWgModal);
+document.getElementById("wg-search").addEventListener("input", (e) => {
+  state.wgSearch = e.target.value;
+  renderGroupManagerList();
+});
+document.getElementById("wg-select-all").addEventListener("click", () => {
+  const q = state.wgSearch.trim().toLowerCase();
+  const targets = state.wgDraft.filter((g) => !q || `${g.group} ${g.project} ${g.id}`.toLowerCase().includes(q));
+  const allChecked = targets.every((g) => g.checked);
+  targets.forEach((g) => (g.checked = !allChecked));
+  renderGroupManagerList();
+});
+document.getElementById("wg-discover").addEventListener("click", async () => {
+  showToast("正在解密扫描本机全部微信群，约需 10–20 秒...");
+  try {
+    const res = await api("/api/wechat/discover", { method: "POST", body: JSON.stringify({ days: 30 }) });
+    const cur = state.wgDraft.filter((g) => g.checked).map((g) => ({ id: g.id, group: g.group, project: g.project }));
+    hydrateGroupDraft(cur, res.rooms || []);
+    renderGroupManagerList();
+    showToast(`已发现 ${(res.rooms || []).length} 个近 30 天活跃微信群`);
+  } catch (err) {
+    showToast("扫描失败：" + err.message);
+  }
+});
+document.getElementById("wg-track-all-now").addEventListener("click", async () => {
+  closeWgModal();
+  await triggerWechatRefresh(true);
+});
+document.getElementById("wg-save").addEventListener("click", async () => {
+  const selected = state.wgDraft
+    .filter((g) => g.checked)
+    .map((g) => ({ id: g.id, group: g.group, project: g.project.trim() || "全部微信群" }));
+  if (!selected.length) return showToast("请至少勾选 1 个群");
+  try {
+    await api("/api/wechat/groups", { method: "PUT", body: JSON.stringify({ groups: selected }) });
+    closeWgModal();
+    await triggerWechatRefresh(false);
+  } catch (err) {
+    showToast("保存失败：" + err.message);
+  }
+});
+
+loadDashboard();
     });
   });
 }
@@ -517,41 +628,209 @@ function renderList() {
 }
 
 function renderSignals() {
-  const sig = state.data.signals || { enabled: false, items: [] };
-  const projects = (state.data.projects || []).filter((p) => p.status !== "archived");
-  const options = projects.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  const sig = state.data.signals || { enabled: false, items: [], projects: [] };
+  const boardProjects = (state.data.projects || []).filter((p) => p.status !== "archived");
+  const targetOptions = boardProjects.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
   const el = document.getElementById("view-container");
-  if (!sig.enabled || !sig.items.length) {
-    el.innerHTML = `<div class="empty">当前未接入微信信号源或暂无待处理信号（状态：${esc(sig.health || "未接入")}）。<br/>启动服务时传入 <code>--wechat-signals /path/to/signals.json</code> 即可自动接入 <code>wechat-sync-kit</code>。</div>`;
+
+  if (!sig.enabled) {
+    el.innerHTML = `<div class="empty">当前未接入微信信号源（状态：${esc(sig.health || "未接入")}）。<br/>启动服务时传入 <code>--wechat-signals "$HOME/Library/Application Support/WeChat Project Pilot/project.db"</code> 即可自动接入。</div>`;
     return;
   }
-  el.innerHTML = `<div class="signal-list">${sig.items
-    .map((item) => {
-      const action = item.board_action || "pending";
-      const done = action !== "pending";
-      const cls = item.kind.includes("风险") ? "urgent" : item.kind.includes("截止") ? "high" : "medium";
-      return `<article class="signal-card ${done ? "done" : ""}">
-        <div class="signal-bar">
-          <div>
-            <span class="pill prio-${cls}">${esc(item.kind)}</span>
-            <strong style="margin-left:8px;">${esc(item.project)}</strong> · <span style="color:var(--muted);">${esc(item.group)}</span>
-          </div>
-          <span style="font-size:12px;color:var(--muted);">发言人：${esc(item.sender)} · ${esc(item.sent_at_text)}</span>
-        </div>
-        <div style="font-size:14px;">${esc(item.excerpt)}</div>
-        <div class="signal-actions">
-          ${
-            done
-              ? `<span class="tag-chip">已处理：${esc(action)}</span>`
-              : `<select class="input signal-target" style="width:230px;" data-uid="${esc(item.uid)}">${options}</select>
-                 <button class="btn btn-primary btn-sm promote-btn" data-uid="${esc(item.uid)}">转为项目任务</button>
-                 <button class="btn btn-sm dismiss-btn" data-uid="${esc(item.uid)}">忽略</button>`
-          }
-        </div>
-      </article>`;
-    })
-    .join("")}</div>`;
 
+  const wxProjects = sig.projects || [];
+  const allItems = sig.items || [];
+  const totalMessages = sig.total_messages ?? wxProjects.reduce((a, b) => a + (b.message_count || 0), 0);
+  const pendingCount = allItems.filter((x) => (x.board_action || "pending") === "pending").length;
+  const handledCount = allItems.length - pendingCount;
+
+  // Build project aggregation map
+  const projAgg = new Map();
+  for (const gp of wxProjects) {
+    if (!projAgg.has(gp.project)) {
+      projAgg.set(gp.project, { name: gp.project, groups: 0, messages: 0, candidates: 0 });
+    }
+    const entry = projAgg.get(gp.project);
+    entry.groups += 1;
+    entry.messages += gp.message_count || 0;
+    entry.candidates += gp.candidate_count || 0;
+  }
+
+  const scopedItems = allItems.filter((item) => {
+    if (state.wxScopeType === "project" && item.project !== state.wxScopeValue) return false;
+    if (state.wxScopeType === "group" && item.group_id !== state.wxScopeValue) return false;
+    return true;
+  });
+
+  const q = state.wxQuery.trim().toLowerCase();
+  const visibleItems = scopedItems.filter((item) => {
+    const act = item.board_action || "pending";
+    if (state.wxKind === "pending" && act !== "pending") return false;
+    if (state.wxKind === "reviewed" && act !== "reviewed") return false;
+    if (state.wxKind === "promoted" && act !== "promoted") return false;
+    if (!["all", "pending", "reviewed", "promoted"].includes(state.wxKind) && item.kind !== state.wxKind) return false;
+    if (q) {
+      const hay = `${item.project} ${item.group} ${item.sender} ${item.excerpt} ${item.kind}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const scopeButtons = [
+    `<button class="wx-scope-btn ${state.wxScopeType === "all" ? "active" : ""}" data-st="all" data-sv="all">
+      <div class="wx-scope-name"><span>全部项目</span><span>${allItems.length}</span></div>
+      <div class="wx-scope-meta">共 ${wxProjects.length} 个群 · ${totalMessages} 条消息</div>
+    </button>`,
+  ];
+  if (projAgg.size > 0) {
+    scopeButtons.push(`<div class="wx-section-label">按项目聚合 (${projAgg.size})</div>`);
+    for (const pg of projAgg.values()) {
+      const active = state.wxScopeType === "project" && state.wxScopeValue === pg.name;
+      scopeButtons.push(`<button class="wx-scope-btn ${active ? "active" : ""}" data-st="project" data-sv="${esc(pg.name)}">
+        <div class="wx-scope-name"><span>${esc(pg.name)}</span><span>${pg.candidates}</span></div>
+        <div class="wx-scope-meta">${pg.groups} 个群 · ${pg.messages} 条消息</div>
+      </button>`);
+    }
+  }
+  scopeButtons.push(`<div class="wx-section-label">按群聊查看 (${wxProjects.length})</div>`);
+  for (const gp of wxProjects) {
+    const active = state.wxScopeType === "group" && state.wxScopeValue === gp.group_id;
+    scopeButtons.push(`<button class="wx-scope-btn ${active ? "active" : ""}" data-st="group" data-sv="${esc(gp.group_id)}">
+      <div class="wx-scope-name"><span>${esc(gp.group)}</span><span>${gp.candidate_count || 0}</span></div>
+      <div class="wx-scope-meta">${esc(gp.project)} · ${gp.message_count || 0} 条 · 最新 ${esc(gp.latest_text || "无")}</div>
+    </button>`);
+  }
+
+  const kinds = ["all", "风险或变更候选", "截止候选", "行动候选", "里程碑候选", "pending", "reviewed", "promoted"];
+  const kindLabels = { all: "全部", pending: "未复核", reviewed: "已复核", promoted: "已转任务" };
+  const chipsHtml = kinds
+    .map((k) => {
+      const cnt =
+        k === "all"
+          ? scopedItems.length
+          : k === "pending"
+          ? scopedItems.filter((x) => (x.board_action || "pending") === "pending").length
+          : k === "reviewed"
+          ? scopedItems.filter((x) => (x.board_action || "pending") === "reviewed").length
+          : k === "promoted"
+          ? scopedItems.filter((x) => (x.board_action || "pending") === "promoted").length
+          : scopedItems.filter((x) => x.kind === k).length;
+      return `<button class="wx-chip ${state.wxKind === k ? "active" : ""}" data-kind="${esc(k)}">${esc(kindLabels[k] || k)} (${cnt})</button>`;
+    })
+    .join("");
+
+  const cardsHtml = visibleItems.length
+    ? visibleItems
+        .map((item) => {
+          const act = item.board_action || "pending";
+          const done = act !== "pending";
+          const cls = item.kind.includes("风险") ? "urgent" : item.kind.includes("截止") ? "high" : item.kind.includes("里程碑") ? "low" : "medium";
+          const copyText = `[${item.group}] ${item.sent_at_text} ${item.sender}: ${item.excerpt}`;
+          return `<article class="signal-card ${done ? "done" : ""}">
+            <div class="signal-bar">
+              <div>
+                <span class="pill prio-${cls}">${esc(item.kind)}</span>
+                <strong style="margin-left:8px;">${esc(item.project)}</strong> · <span style="color:var(--muted);">${esc(item.group)}</span>
+              </div>
+              <span style="font-size:12px;color:var(--muted);">${esc(item.sent_at_text)}</span>
+            </div>
+            <div style="font-size:14px;word-break:break-word;">${esc(item.excerpt)}</div>
+            <div class="signal-actions" style="justify-content:space-between;">
+              <span style="font-size:12px;color:var(--muted);">发言人：${esc(item.sender)}${item.source ? ` · 来源：${esc(item.source)} #${esc(item.message_id)}` : ""}</span>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                <button class="btn btn-sm wx-copy-btn" data-copy="${esc(copyText)}">复制原文</button>
+                <button class="btn btn-sm wx-review-btn" data-uid="${esc(item.uid)}" data-next="${act === "reviewed" ? "pending" : "reviewed"}">${act === "reviewed" ? "已复核" : "标为已复核"}</button>
+                ${
+                  act === "promoted"
+                    ? `<span class="tag-chip" style="background:var(--accent-soft);color:var(--accent);">已转项目任务</span>`
+                    : `<select class="input signal-target" style="width:170px;padding:4px 8px;font-size:12px;" data-uid="${esc(item.uid)}">${targetOptions}</select>
+                       <button class="btn btn-primary btn-sm promote-btn" data-uid="${esc(item.uid)}">转为任务</button>
+                       <button class="btn btn-sm dismiss-btn" data-uid="${esc(item.uid)}">忽略</button>`
+                }
+              </div>
+            </div>
+          </article>`;
+        })
+        .join("")
+    : `<div class="empty">当前筛选条件下没有微信候选事项。</div>`;
+
+  const warnHtml = sig.warning
+    ? `<div class="banner" style="margin-bottom:14px;"><span><strong>同步提示：</strong>${esc(sig.warning)}</span></div>`
+    : "";
+
+  el.innerHTML = `
+    <div class="wx-headbar">
+      <div>
+        <div style="font-weight:700;font-size:15px;">微信项目看板 · ${esc(sig.health || "可用")}</div>
+        <div style="font-size:12px;color:var(--muted);">最近刷新 ${esc(sig.generated_at_text || "无")} · 最近可用快照 ${esc(sig.last_usable_text || sig.generated_at_text || "无")}</div>
+      </div>
+      <div class="wx-head-actions">
+        <button class="btn btn-sm" id="btn-wx-manage">管理追踪群聊 (${wxProjects.length})</button>
+        <button class="btn btn-sm" id="btn-wx-track-all">一键追踪全部活跃群</button>
+        <button class="btn btn-primary btn-sm" id="btn-wx-refresh">立即刷新微信数据</button>
+      </div>
+    </div>
+    ${warnHtml}
+    <section class="wx-metrics">
+      <div class="stat-card"><div class="stat-label">追踪群数</div><div class="stat-val">${wxProjects.length}</div><div class="stat-sub">最近 ${sig.window_days || 7} 天窗口</div></div>
+      <div class="stat-card"><div class="stat-label">窗口期群消息</div><div class="stat-val">${totalMessages}</div><div class="stat-sub">本轮新增 ${sig.messages_new || 0} 条 · 最新 ${esc(sig.latest_message_text || "无")}</div></div>
+      <div class="stat-card"><div class="stat-label">待复核事项</div><div class="stat-val">${allItems.length}</div><div class="stat-sub">已处理 ${handledCount} 条 · 待处理 ${pendingCount} 条</div></div>
+      <div class="stat-card"><div class="stat-label">本轮刷新耗时</div><div class="stat-val">${esc(sig.seconds || 0)}s</div><div class="stat-sub">解密 ${sig.databases || 0} 库 · WAL 回退 ${sig.wal_fallbacks || 0}</div></div>
+    </section>
+    <div class="wx-layout">
+      <aside class="wx-panel">
+        <h3 class="wx-panel-title"><span>追踪项目与群</span><button class="btn btn-sm" id="btn-wx-manage-side" style="padding:3px 8px;">配置</button></h3>
+        <div class="wx-scope-list">${scopeButtons.join("")}</div>
+      </aside>
+      <section>
+        <div class="wx-toolbar">
+          <div class="wx-chips">${chipsHtml}</div>
+          <input id="wx-search-input" class="input" style="width:230px;" type="search" value="${esc(state.wxQuery)}" placeholder="筛选原文、发言人或群名" />
+        </div>
+        <div class="signal-list">${cardsHtml}</div>
+      </section>
+    </div>
+  `;
+
+  el.querySelectorAll(".wx-scope-btn").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.wxScopeType = b.dataset.st;
+      state.wxScopeValue = b.dataset.sv;
+      renderSignals();
+    })
+  );
+  el.querySelectorAll(".wx-chip").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.wxKind = b.dataset.kind;
+      renderSignals();
+    })
+  );
+  el.querySelector("#wx-search-input").addEventListener("input", (e) => {
+    state.wxQuery = e.target.value;
+    renderSignals();
+  });
+  el.querySelector("#btn-wx-manage").addEventListener("click", openWechatGroupManager);
+  el.querySelector("#btn-wx-manage-side").addEventListener("click", openWechatGroupManager);
+  el.querySelector("#btn-wx-refresh").addEventListener("click", () => triggerWechatRefresh(false));
+  el.querySelector("#btn-wx-track-all").addEventListener("click", () => triggerWechatRefresh(true));
+
+  el.querySelectorAll(".wx-copy-btn").forEach((b) =>
+    b.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(b.dataset.copy);
+        showToast("已复制原文");
+      } catch (_) {
+        showToast("复制失败");
+      }
+    })
+  );
+  el.querySelectorAll(".wx-review-btn").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await api("/api/signals/status", { method: "POST", body: JSON.stringify({ uid: b.dataset.uid, action: b.dataset.next }) });
+      showToast(b.dataset.next === "reviewed" ? "已标为复核" : "已恢复待复核");
+      await loadDashboard();
+    })
+  );
   el.querySelectorAll(".promote-btn").forEach((btn) =>
     btn.addEventListener("click", async () => {
       const uid = btn.dataset.uid;
@@ -563,10 +842,107 @@ function renderSignals() {
     })
   );
   el.querySelectorAll(".dismiss-btn").forEach((btn) =>
-    btn.addEventListener("click", async () => {
+    b.addEventListener("click", async () => {
       await api("/api/signals/dismiss", { method: "POST", body: JSON.stringify({ uid: btn.dataset.uid }) });
       showToast("已忽略该信号");
       await loadDashboard();
+    })
+  );
+}
+
+async function triggerWechatRefresh(trackAll) {
+  showToast(trackAll ? "正在扫描并追踪全部近 7 天活跃群，约需 10–25 秒..." : "正在刷新本机微信数据，约需 10–20 秒...");
+  try {
+    const res = await api("/api/wechat/refresh", {
+      method: "POST",
+      body: JSON.stringify({ days: 7, track_all: trackAll }),
+    });
+    showToast(`刷新完成：追踪 ${res.groups ?? "?"} 个群，新增 ${res.messages_new ?? 0} 条消息`);
+    await loadDashboard();
+  } catch (err) {
+    showToast("刷新失败：" + err.message);
+  }
+}
+
+async function openWechatGroupManager() {
+  const modal = document.getElementById("wechat-groups-modal");
+  modal.classList.remove("hidden");
+  document.getElementById("wg-list").innerHTML = `<div class="empty">正在读取群配置...</div>`;
+  try {
+    const data = await api("/api/wechat/groups");
+    hydrateGroupDraft(data.tracked || [], data.rooms || []);
+    renderGroupManagerList();
+  } catch (err) {
+    document.getElementById("wg-list").innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`;
+  }
+}
+
+function hydrateGroupDraft(tracked, rooms) {
+  const trackedMap = new Map(tracked.map((t) => [t.id, t]));
+  const combined = new Map();
+  for (const t of tracked) {
+    combined.set(t.id, {
+      id: t.id,
+      group: t.group || t.id,
+      project: t.project || "全部微信群",
+      checked: true,
+      meta: "当前已追踪",
+    });
+  }
+  for (const r of rooms) {
+    const existing = combined.get(r.id);
+    const metaText = `${r.message_count || 0} 条 · 最新 ${r.last_text || "无"}`;
+    if (existing) {
+      if (r.group && r.group !== r.id) existing.group = r.group;
+      existing.meta = metaText;
+    } else {
+      combined.set(r.id, {
+        id: r.id,
+        group: r.group || r.id,
+        project: "全部微信群",
+        checked: trackedMap.has(r.id),
+        meta: metaText,
+      });
+    }
+  }
+  state.wgDraft = [...combined.values()];
+}
+
+function renderGroupManagerList() {
+  const q = state.wgSearch.trim().toLowerCase();
+  const visible = state.wgDraft.filter((g) => !q || `${g.group} ${g.project} ${g.id}`.toLowerCase().includes(q));
+  const checkedCount = state.wgDraft.filter((g) => g.checked).length;
+  document.getElementById("wg-summary").textContent = `已勾选 ${checkedCount} / ${state.wgDraft.length} 个群（未扫描全部群时，可点上方「扫描本机全部微信群」）`;
+  const listEl = document.getElementById("wg-list");
+  if (!visible.length) {
+    listEl.innerHTML = `<div class="empty">没有匹配的群聊。点击「扫描本机全部微信群」可读取微信内所有群。</div>`;
+    return;
+  }
+  listEl.innerHTML = visible
+    .map(
+      (g) => `<div class="wg-row">
+        <input type="checkbox" class="wg-check" data-gid="${esc(g.id)}" ${g.checked ? "checked" : ""} />
+        <div>
+          <div style="font-weight:600;font-size:13px;">${esc(g.group)}</div>
+          <div style="font-size:11px;color:var(--muted);">${esc(g.meta)} · ${esc(g.id)}</div>
+        </div>
+        <input class="input wg-proj" style="padding:5px 8px;font-size:12px;" data-gid="${esc(g.id)}" value="${esc(g.project)}" placeholder="归属项目名" />
+        <span class="tag-chip">${g.checked ? "追踪中" : "未追踪"}</span>
+      </div>`
+    )
+    .join("");
+
+  listEl.querySelectorAll(".wg-check").forEach((cb) =>
+    cb.addEventListener("change", () => {
+      const item = state.wgDraft.find((x) => x.id === cb.dataset.gid);
+      if (item) item.checked = cb.checked;
+      renderGroupManagerList();
+    })
+  );
+  listEl.querySelectorAll(".wg-proj").forEach((inp) =>
+    inp.addEventListener("input", () => {
+      const item = state.wgDraft.find((x) => x.id === inp.dataset.gid);
+      if (item) item.project = inp.value;
     })
   );
 }

@@ -224,9 +224,9 @@ def scan_workspaces(workspace_dirs: list[Path], claude_dir: Path) -> dict[str, A
 
 
 def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
-    """Read signals from wechat-sync-kit's signals.json or project.db."""
+    """Read signals, per-group counts, status metadata, and cached room list from wechat-sync-kit."""
     if not signals_path:
-        return {"enabled": False, "source": "", "health": "未接入", "items": []}
+        return {"enabled": False, "source": "", "root": "", "health": "未接入", "projects": [], "rooms_cache": [], "items": []}
     p = signals_path.expanduser().resolve()
     if p.is_dir():
         if (p / "signals.json").is_file():
@@ -234,7 +234,24 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
         elif (p / "project.db").is_file():
             p = p / "project.db"
     if not p.is_file():
-        return {"enabled": False, "source": str(p), "health": "文件不存在", "items": []}
+        return {"enabled": False, "source": str(p), "root": str(p.parent), "health": "文件不存在", "projects": [], "rooms_cache": [], "items": []}
+
+    root_dir = p.parent
+    rooms_cache: list[dict[str, Any]] = []
+    rooms_cache_path = root_dir / "rooms_cache.json"
+    if rooms_cache_path.is_file():
+        try:
+            rooms_cache = json.loads(rooms_cache_path.read_text(encoding="utf-8")).get("rooms", [])
+        except (OSError, json.JSONDecodeError):
+            rooms_cache = []
+
+    status_meta: dict[str, Any] = {}
+    status_path = root_dir / "status.json"
+    if status_path.is_file():
+        try:
+            status_meta = json.loads(status_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            status_meta = {}
 
     if p.suffix == ".json":
         try:
@@ -242,24 +259,42 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
             return {
                 "enabled": True,
                 "source": str(p),
+                "root": str(root_dir),
                 "health": data.get("health", "可用"),
                 "warning": data.get("warning"),
                 "generated_at_text": data.get("generated_at_text", ""),
+                "last_usable_text": data.get("last_usable_text", ""),
+                "window_days": data.get("window_days", 7),
+                "total_messages": data.get("total_messages", 0),
+                "messages_new": data.get("messages_new", 0),
+                "latest_message_text": data.get("latest_message_text", "无"),
+                "databases": data.get("databases", 0),
+                "wal_fallbacks": data.get("wal_fallbacks", 0),
+                "seconds": data.get("seconds", 0),
+                "projects": data.get("projects", []),
+                "rooms_cache": rooms_cache,
                 "items": data.get("items", []),
             }
         except (OSError, json.JSONDecodeError) as exc:
-            return {"enabled": False, "source": str(p), "health": f"读取失败: {exc}", "items": []}
+            return {"enabled": False, "source": str(p), "root": str(root_dir), "health": f"读取失败: {exc}", "projects": [], "rooms_cache": rooms_cache, "items": []}
 
     if p.suffix == ".db":
-        projects_cfg = p.parent / "projects.json"
-        group_map: dict[str, dict[str, str]] = {}
+        projects_cfg = root_dir / "projects.json"
+        configured_groups: list[dict[str, str]] = []
         if projects_cfg.is_file():
             try:
-                for row in json.loads(projects_cfg.read_text(encoding="utf-8")):
-                    group_map[row["id"]] = row
+                raw_cfg = json.loads(projects_cfg.read_text(encoding="utf-8"))
+                if isinstance(raw_cfg, list):
+                    configured_groups = [r for r in raw_cfg if isinstance(r, dict) and r.get("id")]
             except (OSError, json.JSONDecodeError, KeyError):
                 pass
+        group_map = {r["id"]: r for r in configured_groups}
+        window_days = int(status_meta.get("window_days") or 7)
+        cutoff = int(time.time()) - window_days * 86400
         items: list[dict[str, Any]] = []
+        project_rows: list[dict[str, Any]] = []
+        total_messages = 0
+        latest_sent_at = 0
         try:
             with contextlib.closing(sqlite3.connect(p.as_uri() + "?mode=ro", uri=True)) as conn:
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(seen)").fetchall()}
@@ -268,10 +303,12 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
                 sql = (
                     f"SELECT group_id, source, message_id, sent_at, kind, excerpt, "
                     f"{sender_expr}, {status_expr} "
-                    f"FROM seen WHERE kind IS NOT NULL ORDER BY sent_at DESC LIMIT 100"
+                    f"FROM seen WHERE sent_at >= ? AND kind IS NOT NULL ORDER BY sent_at DESC, message_id DESC LIMIT 200"
                 )
-                for gid, src, mid, sent_at, kind, excerpt, sender, status in conn.execute(sql):
+                cand_by_group: dict[str, int] = {}
+                for gid, src, mid, sent_at, kind, excerpt, sender, status in conn.execute(sql, (cutoff,)):
                     meta = group_map.get(gid, {"project": "微信项目", "group": gid})
+                    cand_by_group[gid] = cand_by_group.get(gid, 0) + 1
                     items.append(
                         {
                             "uid": f"{gid}:{src}:{mid}",
@@ -288,11 +325,49 @@ def load_wechat_signals(signals_path: Path | None) -> dict[str, Any]:
                             "message_id": mid,
                         }
                     )
-            return {"enabled": True, "source": str(p), "health": "直读 project.db", "items": items}
+                for grp in configured_groups:
+                    gid = grp["id"]
+                    cnt, newest = conn.execute(
+                        "SELECT count(*), max(sent_at) FROM seen WHERE group_id=? AND sent_at>=?",
+                        (gid, cutoff),
+                    ).fetchone()
+                    total_messages += cnt or 0
+                    if newest and newest > latest_sent_at:
+                        latest_sent_at = newest
+                    project_rows.append(
+                        {
+                            "project": grp.get("project", "微信项目"),
+                            "group": grp.get("group", gid),
+                            "group_id": gid,
+                            "message_count": cnt or 0,
+                            "candidate_count": cand_by_group.get(gid, 0),
+                            "latest_at": newest or 0,
+                            "latest_text": _fmt_ts(newest) or "无",
+                        }
+                    )
+            return {
+                "enabled": True,
+                "source": str(p),
+                "root": str(root_dir),
+                "health": status_meta.get("health", "可用"),
+                "warning": status_meta.get("warning"),
+                "generated_at_text": _fmt_ts(status_meta.get("at")) or "",
+                "last_usable_text": _fmt_ts(status_meta.get("last_usable_at")) or "",
+                "window_days": window_days,
+                "total_messages": total_messages,
+                "messages_new": int(status_meta.get("messages_new") or 0),
+                "latest_message_text": _fmt_ts(latest_sent_at) or "无",
+                "databases": int(status_meta.get("databases") or 0),
+                "wal_fallbacks": int(status_meta.get("wal_fallbacks") or 0),
+                "seconds": status_meta.get("seconds") or 0,
+                "projects": project_rows,
+                "rooms_cache": rooms_cache,
+                "items": items,
+            }
         except sqlite3.Error as exc:
-            return {"enabled": False, "source": str(p), "health": f"读取失败: {exc}", "items": []}
+            return {"enabled": False, "source": str(p), "root": str(root_dir), "health": f"读取失败: {exc}", "projects": [], "rooms_cache": rooms_cache, "items": []}
 
-    return {"enabled": False, "source": str(p), "health": "不支持的文件格式", "items": []}
+    return {"enabled": False, "source": str(p), "root": str(root_dir), "health": "不支持的文件格式", "projects": [], "rooms_cache": rooms_cache, "items": []}
 
 
 def build_demo_dataset() -> dict[str, Any]:
@@ -381,8 +456,27 @@ def build_demo_dataset() -> dict[str, Any]:
     signals = {
         "enabled": True,
         "source": "demo://wechat-sync-kit/signals.json",
+        "root": "",
         "health": "演示数据",
         "generated_at_text": _fmt_ts(now),
+        "last_usable_text": _fmt_ts(now),
+        "window_days": 7,
+        "total_messages": 286,
+        "messages_new": 18,
+        "latest_message_text": _fmt_ts(now - 3600),
+        "databases": 1,
+        "wal_fallbacks": 0,
+        "seconds": 0.2,
+        "projects": [
+            {"project": "Q4 增长与投放", "group": "Q4 增长投放执行群", "group_id": "10000000001@chatroom", "message_count": 192, "candidate_count": 2, "latest_text": _fmt_ts(now - 3600)},
+            {"project": "华东客户交付", "group": "华东客户交付验收群", "group_id": "10000000002@chatroom", "message_count": 94, "candidate_count": 1, "latest_text": _fmt_ts(now - 7200)},
+        ],
+        "rooms_cache": [
+            {"id": "10000000001@chatroom", "group": "Q4 增长投放执行群", "message_count": 192, "last_text": _fmt_ts(now - 3600)},
+            {"id": "10000000002@chatroom", "group": "华东客户交付验收群", "message_count": 94, "last_text": _fmt_ts(now - 7200)},
+            {"id": "10000000003@chatroom", "group": "素材设计与审稿群", "message_count": 64, "last_text": _fmt_ts(now - 14400)},
+            {"id": "10000000004@chatroom", "group": "技术架构讨论群", "message_count": 31, "last_text": _fmt_ts(now - 28800)},
+        ],
         "items": [
             {
                 "uid": "10000000001@chatroom:message_0.db:101",

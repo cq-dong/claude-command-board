@@ -369,8 +369,8 @@ class BoardStore:
         return {r["uid"]: dict(r) for r in rows}
 
     def record_signal_action(self, uid: str, action: str, task_id: str = "") -> dict[str, Any]:
-        if action not in ("promoted", "dismissed", "pending"):
-            raise ValueError("action 必须为 promoted / dismissed / pending")
+        if action not in ("promoted", "reviewed", "dismissed", "pending"):
+            raise ValueError("action 必须为 promoted / reviewed / dismissed / pending")
         now = int(time.time())
         with contextlib.closing(self._connect()) as conn:
             conn.execute(
